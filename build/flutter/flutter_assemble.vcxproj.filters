@@ -1,20 +1,20 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="C:\Projects\KiberReshala\build\CMakeFiles\0234fd9b661e844ab774037d5bceb666\flutter_windows.dll.rule">
+    <CustomBuild Include="C:\src\projects\KiberReshala\build\CMakeFiles\49703a9fafd75bf8ccc41766d075da5c\flutter_windows.dll.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="C:\Projects\KiberReshala\build\CMakeFiles\251be63884fd81776dadbd72d286f2c0\flutter_assemble.rule">
+    <CustomBuild Include="C:\src\projects\KiberReshala\build\CMakeFiles\dbe6235612e7204a212db3580905b455\flutter_assemble.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
-    <CustomBuild Include="C:\Projects\KiberReshala\app\windows\flutter\CMakeLists.txt" />
+    <CustomBuild Include="C:\src\projects\KiberReshala\app\windows\flutter\CMakeLists.txt" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="C:\Projects\KiberReshala\build\flutter\CMakeFiles\flutter_assemble" />
+    <None Include="C:\src\projects\KiberReshala\build\flutter\CMakeFiles\flutter_assemble" />
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{3F0CC284-94B3-37AC-980D-E97650EAFF57}</UniqueIdentifier>
+      <UniqueIdentifier>{751847CF-5C2E-34CB-B1F7-5FAB7BC7E78A}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>
