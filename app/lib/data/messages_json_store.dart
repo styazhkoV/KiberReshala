@@ -13,60 +13,81 @@ class MessagesJsonStore {
     return File('$appData\\KiberReshala\\messages.json');
   }
 
-  Future<Map<String, List<ChatMessage>>> loadAllBySession() async {
-    if (!await _file.exists()) return {};
-    final raw = await _file.readAsString(encoding: utf8);
-    if (raw.trim().isEmpty) return {};
-
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map) return {};
-    final bySession =
-        decoded['messages_by_session'] as Map<String, dynamic>? ?? const {};
-
-    final result = <String, List<ChatMessage>>{};
-    for (final entry in bySession.entries) {
-      final list =
-          (entry.value as List<dynamic>? ?? const [])
-              .whereType<Map>()
-              .map((e) => ChatMessage.fromJson(Map<String, dynamic>.from(e)))
-              .toList()
-            ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-      result[entry.key] = list;
+  Future>> Future<Map<String, List<ChatMessage>>> loadAllBySession() async {
+    if (!await _file.exists()) {
+      return <String, List<ChatMessage>>{};
     }
-    return result;
+
+    final raw = await _file.readAsString(encoding: utf8);
+    if (raw.trim().isEmpty) {
+      return <String, List<ChatMessage>>{};
+    }
+
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final rawMap =
+          decoded['messages_by_session'] as Map<String, dynamic>? ?? const {};
+
+      final result = <String, List<ChatMessage>>{};
+      for (final entry in rawMap.entries) {
+        final items = (entry.value as List<dynamic>? ?? const [])
+            .whereType>()
+            .map(ChatMessage.fromJson)
+            .map(
+              (m) => m.status == MessageStatus.streaming
+              ? m.copyWith(
+            status: MessageStatus.cancelled,
+            errorMessage: m.errorMessage ??
+                'Генерация прервана при перезапуске',
+          )
+              : m,
+        )
+            .toList()
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        result[entry.key] = items;
+      }
+      return result;
+    } catch (_) {
+      return <String, List<ChatMessage>>{};
+    }
   }
 
   Future<List<ChatMessage>> loadForSession(String sessionId) async {
     final all = await loadAllBySession();
-    return all[sessionId] ?? [];
+    return all[sessionId] ?? const <ChatMessage>[];
   }
 
   Future<void> saveForSession(
-    String sessionId,
-    List<ChatMessage> messages,
-  ) async {
+      String sessionId,
+      List<ChatMessage> messages,
+      ) async {
     final all = await loadAllBySession();
-    all[sessionId] = messages;
-    await _writeAll(all);
+    all[sessionId] = List<ChatMessage>.from(messages)
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    await saveAllBySession(all);
+    return null;
   }
 
   Future<void> deleteSession(String sessionId) async {
     final all = await loadAllBySession();
     if (all.remove(sessionId) != null) {
-      await _writeAll(all);
+      await saveAllBySession(all);
     }
+    return null;
   }
 
-  Future<void> _writeAll(Map<String, List<ChatMessage>> all) async {
+  Future<void> saveAllBySession(Map<String, List<ChatMessage>> bySession) async {
     await _file.parent.create(recursive: true);
+    final serializedMap = <String, dynamic>{
+      for (final entry in bySession.entries)
+        entry.key: entry.value.map((m) => m.toJson()).toList(),
+    };
     final payload = {
       'version': 1,
       'updated_at': DateTime.now().toIso8601String(),
-      'messages_by_session': {
-        for (final entry in all.entries)
-          entry.key: entry.value.map((m) => m.toJson()).toList(),
-      },
+      'messages_by_session': serializedMap,
     };
+
     final tmpFile = File('${_file.path}.tmp');
     await tmpFile.writeAsString(
       const JsonEncoder.withIndent('  ').convert(payload),
@@ -77,5 +98,6 @@ class MessagesJsonStore {
       await _file.delete();
     }
     await tmpFile.rename(_file.path);
+    return null;
   }
 }

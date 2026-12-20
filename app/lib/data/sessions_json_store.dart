@@ -15,33 +15,33 @@ class SessionsJsonStore {
 
   Future<List<ChatSession>> loadSessions() async {
     if (!await _file.exists()) {
-      final initial = [
-        ChatSession(
-          id: 'sess-initial',
-          title: 'Текущий проект',
-          caseId: 'CASE-001',
-          stage: 'BUSINESS_REQUIREMENTS',
-          activeRoleCode: 'BA',
-          shareMemory: true,
-          updatedAt: DateTime.now(),
-        ),
-      ];
+      final initial = _defaultSessions();
       await saveSessions(initial);
       return initial;
     }
 
     final raw = await _file.readAsString(encoding: utf8);
-    if (raw.trim().isEmpty) return [];
+    if (raw.trim().isEmpty) {
+      final initial = _defaultSessions();
+      await saveSessions(initial);
+      return initial;
+    }
 
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map) return [];
-    final list = (decoded['sessions'] as List<dynamic>? ?? const [])
-        .whereType<Map>()
-        .map((e) => ChatSession.fromJson(Map<String, dynamic>.from(e)))
-        .toList();
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final list = (decoded['sessions'] as List<dynamic>? ?? const [])
+          .whereType>()
+          .map(ChatSession.fromJson)
+          .toList();
 
-    list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return list;
+      list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return list;
+    } catch (_) {
+      await _backupCorruptFile();
+      final initial = _defaultSessions();
+      await saveSessions(initial);
+      return initial;
+    }
   }
 
   Future<void> saveSessions(List<ChatSession> sessions) async {
@@ -61,5 +61,28 @@ class SessionsJsonStore {
       await _file.delete();
     }
     await tmpFile.rename(_file.path);
+  }
+
+  List<ChatSession> _defaultSessions() => [
+    ChatSession(
+      id: 'sess-initial',
+      title: 'Текущий проект',
+      caseId: 'CASE-001',
+      stage: 'BUSINESS_REQUIREMENTS',
+      activeRoleCode: 'BA',
+      shareMemory: true,
+      updatedAt: DateTime.now(),
+    ),
+  ];
+
+  Future<void> _backupCorruptFile() async {
+    if (!await _file.exists()) return;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final backup = File('${_file.path}.corrupt.$stamp.bak');
+    try {
+      await _file.copy(backup.path);
+    } catch (_) {
+      // Игнорируем ошибку бэкапа, чтобы не блокировать старт.
+    }
   }
 }

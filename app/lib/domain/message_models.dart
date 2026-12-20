@@ -25,8 +25,8 @@ class ChatMessage {
   const ChatMessage({
     required this.id,
     required this.sessionId,
-    required this.sender,
-    required this.agentRole,
+    required this.sender, // 'user' | 'assistant' | 'system'
+    required this.agentRole, // 'BA' | 'SA' | 'ARCHITECT' | 'CODER'
     required this.content,
     required this.status,
     required this.createdAt,
@@ -38,8 +38,8 @@ class ChatMessage {
 
   final String id;
   final String sessionId;
-  final String sender; // 'user' | 'assistant' | 'system'
-  final String agentRole; // 'BA' | 'SA' | 'ARCHITECT' | 'CODER'
+  final String sender;
+  final String agentRole;
   final String content;
   final MessageStatus status;
   final DateTime createdAt;
@@ -72,32 +72,31 @@ class ChatMessage {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'session_id': sessionId,
-    'sender': sender,
-    'agent_role': agentRole,
-    'content': content,
-    'status': status.wireValue,
-    'model_name': modelName,
-    'error_message': errorMessage,
-    'prompt_tokens': promptTokens,
-    'completion_tokens': completionTokens,
-    'created_at': createdAt.toIso8601String(),
-  };
+        'id': id,
+        'session_id': sessionId,
+        'sender': sender,
+        'agent_role': agentRole,
+        'content': content,
+        'status': status.wireValue,
+        'model_name': modelName,
+        'error_message': errorMessage,
+        'prompt_tokens': promptTokens,
+        'completion_tokens': completionTokens,
+        'created_at': createdAt.toIso8601String(),
+      };
 
   factory ChatMessage.fromJson(Map<String, dynamic> json) => ChatMessage(
-    id: json['id'] as String,
-    sessionId: json['session_id'] as String,
-    sender: json['sender'] as String? ?? 'assistant',
-    agentRole: json['agent_role'] as String? ?? 'BA',
-    content: json['content'] as String? ?? '',
-    status: MessageStatus.fromWire(json['status'] as String?),
-    modelName: json['model_name'] as String?,
-    errorMessage: json['error_message'] as String?,
-    promptTokens: json['prompt_tokens'] as int? ?? 0,
-    completionTokens: json['completion_tokens'] as int? ?? 0,
-    createdAt:
-        DateTime.tryParse(json['created_at'] as String? ?? '') ??
-        DateTime.now(),
-  );
+        id: json['id'] as String? ?? '',
+        sessionId: json['session_id'] as String? ?? '',
+        sender: json['sender'] as String? ?? 'assistant',
+        agentRole: json['agent_role'] as String? ?? 'BA',
+        content: json['content'] as String? ?? '',
+        status: MessageStatus.fromWire(json['status'] as String?),
+        modelName: json['model_name'] as String?,
+        errorMessage: json['error_message'] as String?,
+        promptTokens: (json['prompt_tokens'] as num?)?.toInt() ?? 0,
+        completionTokens: (json['completion_tokens'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.tryParse(json['created_at'] as String? ?? '') ??
+            DateTime.now(),
+      );
 }
