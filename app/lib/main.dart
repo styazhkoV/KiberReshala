@@ -27,7 +27,7 @@ class KiberReshalaApp extends StatelessWidget {
         ),
         scaffoldBackgroundColor: const Color(0xFF0A0F0C),
       ),
-      home: WorkspaceScreen(telemetryService: telemetryService),
+      home: const WorkspaceScreen(),
     );
   }
 }
