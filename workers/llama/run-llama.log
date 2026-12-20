@@ -1,0 +1,4 @@
+[2026-12-20 19:38:47.606] [INFO] Старт оркестратора llama-server (host=127.0.0.1, port=18080, ctx=4096, log=C:\Projects\KiberReshala\workers\llama\run-llama.log).
+[2026-12-20 19:38:47.644] [ERROR] Файл модели не найден: C:\Models\qwen3.5-4b.gguf
+[2026-12-20 19:43:24.221] [INFO] Старт оркестратора llama-server (host=127.0.0.1, port=18080, ctx=4096, log=C:\Projects\KiberReshala\workers\llama\run-llama.log).
+[2026-12-20 19:43:24.285] [ERROR] Файл модели не найден: C:\Models\qwen3.5-4b.gguf

@@ -1,0 +1,10 @@
+C:/Projects/KiberReshala/build/CMakeFiles/INSTALL.dir
+C:/Projects/KiberReshala/build/CMakeFiles/ALL_BUILD.dir
+C:/Projects/KiberReshala/build/CMakeFiles/ZERO_CHECK.dir
+C:/Projects/KiberReshala/build/flutter/CMakeFiles/flutter_wrapper_plugin.dir
+C:/Projects/KiberReshala/build/flutter/CMakeFiles/flutter_wrapper_app.dir
+C:/Projects/KiberReshala/build/flutter/CMakeFiles/flutter_assemble.dir
+C:/Projects/KiberReshala/build/flutter/CMakeFiles/INSTALL.dir
+C:/Projects/KiberReshala/build/runner/CMakeFiles/kiber_reshala.dir
+C:/Projects/KiberReshala/build/runner/CMakeFiles/INSTALL.dir
+C:/Projects/KiberReshala/build/runner/CMakeFiles/ALL_BUILD.dir
