@@ -131,7 +131,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
     var ok = false;
     try {
-      final req = await client.getUrl(Uri.parse('http://127.0.0.1:11434/api/tags'));
+      final req = await client.getUrl(
+        Uri.parse('http://127.0.0.1:11434/api/tags'),
+      );
       final res = await req.close().timeout(const Duration(seconds: 2));
       ok = res.statusCode == 200;
       await res.drain<void>();
@@ -183,8 +185,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _deleteSession(ChatSession session) async {
     final updatedList = _sessions.where((s) => s.id != session.id).toList();
-    final updatedMessages = Map<String, List<ChatMessage>>.from(_messagesBySession)
-      ..remove(session.id);
+    final updatedMessages = Map<String, List<ChatMessage>>.from(
+      _messagesBySession,
+    )..remove(session.id);
 
     setState(() {
       _sessions = updatedList;
@@ -261,10 +264,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     try {
       final history = currentList
           .where((m) => m.id != assistantId && m.status != MessageStatus.error)
-          .map((m) => {
-                'role': m.sender == 'user' ? 'user' : 'assistant',
-                'content': m.content,
-              })
+          .map(
+            (m) => {
+              'role': m.sender == 'user' ? 'user' : 'assistant',
+              'content': m.content,
+            },
+          )
           .toList();
 
       final payload = {
@@ -280,7 +285,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         ],
       };
 
-      final req = await client.postUrl(Uri.parse('http://127.0.0.1:11434/api/chat'));
+      final req = await client.postUrl(
+        Uri.parse('http://127.0.0.1:11434/api/chat'),
+      );
       req.headers.contentType = ContentType.json;
       req.write(jsonEncode(payload));
 
@@ -346,7 +353,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     String? errorMessage,
   }) {
     if (!mounted) return;
-    final list = List<ChatMessage>.from(_messagesBySession[sessionId] ?? const []);
+    final list = List<ChatMessage>.from(
+      _messagesBySession[sessionId] ?? const [],
+    );
     final idx = list.indexWhere((m) => m.id == messageId);
     if (idx == -1) return;
 
@@ -372,10 +381,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final filteredSessions = query.isEmpty
         ? _sessions
         : _sessions
-            .where((s) =>
-                s.title.toLowerCase().contains(query) ||
-                s.caseId.toLowerCase().contains(query))
-            .toList();
+              .where(
+                (s) =>
+                    s.title.toLowerCase().contains(query) ||
+                    s.caseId.toLowerCase().contains(query),
+              )
+              .toList();
 
     return Scaffold(
       body: Column(
@@ -391,10 +402,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 const VerticalDivider(width: 1),
                 Expanded(child: _buildChatArea()),
                 const VerticalDivider(width: 1),
-                SizedBox(
-                  width: 290,
-                  child: _buildContextPanel(),
-                ),
+                SizedBox(width: 290, child: _buildContextPanel()),
               ],
             ),
           ),
@@ -509,10 +517,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                     final selected = session.id == _activeSession?.id;
                     return Material(
                       color: selected
-                          ? Theme.of(context)
-                              .colorScheme
-                              .primaryContainer
-                              .withValues(alpha: 0.35)
+                          ? Theme.of(context).colorScheme.primaryContainer
+                                .withValues(alpha: 0.35)
                           : Colors.transparent,
                       child: ListTile(
                         dense: true,
@@ -527,7 +533,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        onTap: () => setState(() => _activeSessionId = session.id),
+                        onTap: () =>
+                            setState(() => _activeSessionId = session.id),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -606,15 +613,18 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               final msg = messages[index];
               final isUser = msg.sender == 'user';
               return Align(
-                alignment:
-                    isUser ? Alignment.centerRight : Alignment.centerLeft,
+                alignment: isUser
+                    ? Alignment.centerRight
+                    : Alignment.centerLeft,
                 child: Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(12),
                   constraints: const BoxConstraints(maxWidth: 680),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(12),
-                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -625,7 +635,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       ),
                       const SizedBox(height: 4),
                       SelectableText(
-                        msg.content.isEmpty && msg.status == MessageStatus.streaming
+                        msg.content.isEmpty &&
+                                msg.status == MessageStatus.streaming
                             ? 'Генерация...'
                             : msg.content,
                       ),

@@ -30,7 +30,7 @@ class SessionsJsonStore {
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final list = (decoded['sessions'] as List<dynamic>? ?? const [])
-          .whereType>()
+          .whereType<Map<String, dynamic>>()
           .map(ChatSession.fromJson)
           .toList();
 
