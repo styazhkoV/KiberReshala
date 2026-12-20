@@ -2,30 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-enum LlmBackendMode {
-  ollama,
-  openAiCompatible,
-}
+enum LlmBackendMode { ollama, openAiCompatible }
 
 class LlmMessage {
-  const LlmMessage({
-    required this.role,
-    required this.content,
-  });
+  const LlmMessage({required this.role, required this.content});
 
   final String role; // 'system' | 'user' | 'assistant'
   final String content;
 
-  Map<String, dynamic> toJson() => {
-        'role': role,
-        'content': content,
-      };
+  Map<String, dynamic> toJson() => {'role': role, 'content': content};
 }
 
 class LlmClientConfig {
   const LlmClientConfig({
     this.baseUrl = 'http://127.0.0.1:11434',
-    this.model = 'qwen3.5:4b',
+    this.model = 'qwen2.5-coder:7b',
     this.mode = LlmBackendMode.ollama,
     this.connectTimeout = const Duration(seconds: 5),
     this.requestTimeout = const Duration(seconds: 120),
@@ -97,12 +88,14 @@ class LlmException implements Exception {
   final bool isCancelled;
 
   @override
-  String toString() =>
-      statusCode != null ? 'LlmException($statusCode): $message' : 'LlmException: $message';
+  String toString() => statusCode != null
+      ? 'LlmException($statusCode): $message'
+      : 'LlmException: $message';
 }
 
 class LlmClient {
-  LlmClient({LlmClientConfig? config}) : config = config ?? const LlmClientConfig();
+  LlmClient({LlmClientConfig? config})
+    : config = config ?? const LlmClientConfig();
 
   final LlmClientConfig config;
 
@@ -115,7 +108,9 @@ class LlmClient {
     }
     if (normalizedBase.endsWith('/v1') &&
         (path == '/v1/models' || path == '/health')) {
-      return Uri.parse('$normalizedBase${path == '/v1/models' ? '/models' : '/health'}');
+      return Uri.parse(
+        '$normalizedBase${path == '/v1/models' ? '/models' : '/health'}',
+      );
     }
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$normalizedBase$normalizedPath');
@@ -152,7 +147,10 @@ class LlmClient {
     String? modelOverride,
   }) async* {
     if (cancelToken?.isCancelled == true) {
-      throw const LlmException('Генерация отменена пользователем', isCancelled: true);
+      throw const LlmException(
+        'Генерация отменена пользователем',
+        isCancelled: true,
+      );
     }
 
     final client = HttpClient()..connectionTimeout = config.connectTimeout;
@@ -217,7 +215,10 @@ class LlmClient {
 
       await for (final rawLine in lines) {
         if (cancelToken?.isCancelled == true) {
-          throw const LlmException('Генерация отменена пользователем', isCancelled: true);
+          throw const LlmException(
+            'Генерация отменена пользователем',
+            isCancelled: true,
+          );
         }
 
         final line = rawLine.trim();
@@ -255,10 +256,15 @@ class LlmClient {
     } on LlmException {
       rethrow;
     } on TimeoutException {
-      throw const LlmException('Превышено время ожидания ответа от локального LLM');
+      throw const LlmException(
+        'Превышено время ожидания ответа от локального LLM',
+      );
     } on SocketException {
       if (cancelToken?.isCancelled == true) {
-        throw const LlmException('Генерация отменена пользователем', isCancelled: true);
+        throw const LlmException(
+          'Генерация отменена пользователем',
+          isCancelled: true,
+        );
       }
       throw LlmException(
         'Нет соединения с локальным LLM (${config.baseUrl}): connection refused. '
@@ -266,7 +272,10 @@ class LlmClient {
       );
     } on HttpException catch (e) {
       if (cancelToken?.isCancelled == true) {
-        throw const LlmException('Генерация отменена пользователем', isCancelled: true);
+        throw const LlmException(
+          'Генерация отменена пользователем',
+          isCancelled: true,
+        );
       }
       throw LlmException(
         'HTTP-соединение с локальным LLM недоступно: ${e.message}. '
@@ -274,7 +283,10 @@ class LlmClient {
       );
     } catch (e) {
       if (cancelToken?.isCancelled == true) {
-        throw const LlmException('Генерация отменена пользователем', isCancelled: true);
+        throw const LlmException(
+          'Генерация отменена пользователем',
+          isCancelled: true,
+        );
       }
       throw LlmException('Сбой стриминга LLM: $e');
     } finally {

@@ -1,7 +1,6 @@
 import 'dart:core';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart' as file_picker;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/artifacts_json_store.dart';
@@ -57,7 +56,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   LlmClient _llmClient = LlmClient(
     config: const LlmClientConfig(
       baseUrl: 'http://127.0.0.1:11434',
-      model: 'qwen3.5:4b',
+      model: 'qwen2.5-coder:7b',
       mode: LlmBackendMode.ollama,
     ),
   );
@@ -71,7 +70,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   final List<Map<String, dynamic>> _caseTurnJournalBuffer = [];
 
   _RightInspectorTab _rightTab = _RightInspectorTab.telemetry;
-  String _selectedModel = 'qwen3.5:4b';
+  String _selectedModel = 'qwen2.5-coder:7b';
   bool _llmHealthy = false;
   bool _loading = true;
   bool _isStreaming = false;
@@ -428,64 +427,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (session == null) return;
 
     final action = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Файлоприёмник артефактов (RAG)'),
-        content: const Text(
-          'Выберите один или несколько файлов. Поддерживаются текстовые документы и исходный код.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, 'manual'),
-            child: const Text('Путь'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, 'pick'),
-            child: const Text('Выбрать файлы'),
-          ),
-        ],
-      ),
-    );
-    if (action == null) return;
-    if (action == 'manual') {
-      await _pickArtifactFilesByManualPath(session);
-      return;
-    }
-
-    final result = await file_picker.FilePicker.platform.pickFiles(
-      type: file_picker.FileType.custom,
-      allowedExtensions: ArtifactFormatIndexer.pickerExtensions,
-      allowMultiple: true,
-    );
-    if (result == null) return;
-
-    setState(() => _artifactsBusy = true);
-    try {
-      for (final selected in result.files) {
-        final path = selected.path;
-        if (path == null || path.isEmpty) continue;
-        final ingested = await _artifactsService.ingestFile(
-          sessionId: session.id,
-          file: File(path),
-        );
-        if (ingested.status == ArtifactStatus.indexed &&
-            ingested.extractedText.isNotEmpty) {
-          _ragChunksByArtifact[ingested.id] = _ragChunker.chunkArtifact(
-            ingested,
-          );
-        }
-      }
-      final updated = await _artifactsStore.listForSession(session.id);
-      if (!mounted) return;
-      setState(() => _artifacts = updated);
-    } finally {
-      if (mounted) setState(() => _artifactsBusy = false);
-    }
-  }
+    await _pickArtifactFilesByManualPath(session);
 
   Future<void> _pickArtifactFilesByManualPath(ChatSession session) async {
     final controller = TextEditingController();
@@ -654,11 +596,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             dropdownColor: _OliveTokens.surfaceElevated,
             underline: const SizedBox.shrink(),
             items: const [
-              DropdownMenuItem(value: 'qwen3.5:4b', child: Text('qwen3.5:4b')),
               DropdownMenuItem(
                 value: 'qwen2.5-coder:7b',
                 child: Text('qwen2.5-coder:7b'),
               ),
+              DropdownMenuItem(value: 'qwen3.5:4b', child: Text('qwen3.5:4b')),
             ],
             onChanged: (v) {
               if (v == null) return;
