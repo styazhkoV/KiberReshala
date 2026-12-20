@@ -8,15 +8,19 @@ import '../../data/messages_json_store.dart';
 import '../../data/sessions_json_store.dart';
 import '../../domain/message_models.dart';
 import '../../domain/session_models.dart';
+import '../../services/windows_telemetry_service.dart';
 
 class WorkspaceScreen extends StatefulWidget {
-  const WorkspaceScreen({super.key});
+  const WorkspaceScreen({super.key, this.telemetryService});
+
+  final WindowsTelemetryService? telemetryService;
 
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
 }
 
-class _WorkspaceScreenState extends State<WorkspaceScreen> {
+class _WorkspaceScreenState extends State<WorkspaceScreen>
+    with WidgetsBindingObserver {
   static const List<({String code, String label})> _roles = [
     (code: 'BA', label: 'BA · Бизнес-анализ'),
     (code: 'SA', label: 'SA · Системный анализ'),
@@ -32,6 +36,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   final SessionsJsonStore _sessionsStore = SessionsJsonStore();
   final MessagesJsonStore _messagesStore = MessagesJsonStore();
+  late final WindowsTelemetryService _telemetryService;
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _promptController = TextEditingController();
@@ -48,6 +53,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   HttpClient? _activeStreamClient;
 
   Timer? _healthTimer;
+  StreamSubscription<TelemetrySnapshot>? _telemetrySubscription;
+  TelemetrySnapshot _telemetry = TelemetrySnapshot.unavailable;
+  String _rightPanelTab = 'telemetry';
+  String? _selectedTelemetryCard;
 
   ChatSession? get _activeSession {
     final id = _activeSessionId;
@@ -67,8 +76,16 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   @override
   void initState() {
     super.initState();
+    _telemetryService =
+        widget.telemetryService ?? WindowsTelemetryService();
+    WidgetsBinding.instance.addObserver(this);
     _initWorkspace();
     _checkOllamaHealth();
+    _telemetryService.start();
+    _telemetrySubscription =
+        _telemetryService.stream.listen((snapshot) {
+      if (mounted) setState(() => _telemetry = snapshot);
+    });
     _healthTimer = Timer.periodic(
       const Duration(seconds: 8),
       (_) => _checkOllamaHealth(),
@@ -77,12 +94,26 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _healthTimer?.cancel();
+    _telemetrySubscription?.cancel();
+    _telemetryService.dispose();
     _activeStreamClient?.close(force: true);
     _searchController.dispose();
     _promptController.dispose();
     _messagesController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached ||
+        state == AppLifecycleState.hidden) {
+      _telemetryService.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      _telemetryService.resume();
+    }
   }
 
   Future<void> _initWorkspace() async {
@@ -677,38 +708,507 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Widget _buildContextPanel() {
     final session = _activeSession;
-    return Padding(
-      padding: const EdgeInsets.all(12),
+    final scheme = Theme.of(context).colorScheme;
+
+    return Container(
+      color: const Color(0xFF0D130F),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Артефакты и контекст',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-          ),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              title: const Text('Спецификации / файлы'),
-              subtitle: const Text('Статусы: PENDING · INDEXED · FAILED'),
-              trailing: Text(session?.caseId ?? '—'),
+          Container(
+            height: 38,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              color: const Color(0xFF151D17),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: scheme.outlineVariant),
+            ),
+            child: Row(
+              children: [
+                _buildPanelTab('telemetry', Icons.monitor_heart_outlined,
+                    'Телеметрия'),
+                _buildPanelTab('artifacts', Icons.folder_copy_outlined,
+                    'Артефакты'),
+              ],
             ),
           ),
-          const SizedBox(height: 12),
-          const Text(
-            'Стадия дела',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          Text(session?.stage ?? 'BUSINESS_REQUIREMENTS'),
-          const SizedBox(height: 6),
-          Text(
-            session?.shareMemory == true
-                ? 'Общая память: ВКЛ'
-                : 'Общая память: ВЫКЛ',
+          const SizedBox(height: 8),
+          Expanded(
+            child: _rightPanelTab == 'telemetry'
+                ? _buildTelemetryTab()
+                : _buildArtifactsTab(session),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildPanelTab(String value, IconData icon, String label) {
+    final selected = _rightPanelTab == value;
+    return Expanded(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _rightPanelTab = value),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF293729) : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+            border: selected
+                ? Border.all(color: const Color(0xFF8CA57F), width: 0.6)
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 14,
+                  color: selected
+                      ? const Color(0xFFC8D7BF)
+                      : const Color(0xFF8C988D)),
+              const SizedBox(width: 5),
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected
+                        ? const Color(0xFFDDE7D8)
+                        : const Color(0xFF8C988D),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTelemetryTab() {
+    return Column(
+      children: [
+        Container(
+          height: 28,
+          padding: const EdgeInsets.only(left: 2),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Производительность',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFDDE7D8),
+                  ),
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: _telemetryService.refresh,
+                icon: const Icon(Icons.refresh, size: 16),
+                tooltip: 'Обновить сейчас',
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        Expanded(
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context)
+                .copyWith(scrollbars: true),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                _buildMetricCard(
+                  id: 'cpu',
+                  title: 'ЦП',
+                  accent: const Color(0xFF52C7D9),
+                  history: _telemetryService.cpuHistory(),
+                  leading:
+                      '${_telemetry.cpuPercent.toStringAsFixed(0)}%',
+                  detail:
+                      '${_telemetry.cpuFrequencyGHz.toStringAsFixed(2)} ГГц',
+                ),
+                _buildMetricCard(
+                  id: 'memory',
+                  title: 'Память',
+                  accent: const Color(0xFFB58AD6),
+                  history: _telemetryService.memoryHistory(),
+                  leading:
+                      '${_telemetry.memoryUsedGb.toStringAsFixed(1)} / ${_telemetry.memoryTotalGb.toStringAsFixed(1)} ГБ',
+                  detail:
+                      '${_telemetry.memoryPercent.toStringAsFixed(0)}%',
+                ),
+                for (var i = 0; i < _telemetry.disks.length; i++)
+                  _buildDiskCard(i, _telemetry.disks[i]),
+                _buildNetworkCard(),
+                _buildMetricCard(
+                  id: 'gpu',
+                  title: 'Графический процессор',
+                  accent: const Color(0xFF91B36E),
+                  history: _telemetryService.gpuHistory(),
+                  leading:
+                      '${_telemetry.gpu.loadPercent.toStringAsFixed(0)}%',
+                  detail:
+                      '${_telemetry.gpu.temperatureC.toStringAsFixed(0)} °C',
+                  subtitle: _telemetry.gpu.model,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildArtifactsTab(ChatSession? session) {
+    return ListView(
+      padding: EdgeInsets.zero,
+      children: [
+        Container(
+          height: 28,
+          alignment: Alignment.centerLeft,
+          child: const Text(
+            'Артефакты и контекст',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFDDE7D8),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151D17),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFF303B32)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.description_outlined, size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Спецификации / файлы',
+                      style: TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'PENDING · INDEXED · FAILED',
+                style: TextStyle(fontSize: 11, color: Color(0xFF9DAA9F)),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  session?.caseId ?? '—',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFC8D7BF),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Стадия дела',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        Text(session?.stage ?? 'BUSINESS_REQUIREMENTS'),
+        const SizedBox(height: 6),
+        Text(
+          session?.shareMemory == true
+              ? 'Общая память: ВКЛ'
+              : 'Общая память: ВЫКЛ',
+        ),
+      ],
+    );
+  }
+
+  Widget _buildMetricCard({
+    required String id,
+    required String title,
+    required Color accent,
+    required List<double> history,
+    required String leading,
+    required String detail,
+    String? subtitle,
+  }) {
+    final selected = _selectedTelemetryCard == id;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedTelemetryCard = id),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: subtitle == null ? 112 : 128,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF1A251C) : const Color(0xFF131A15),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected ? accent : const Color(0xFF303B32),
+              width: selected ? 1.2 : 0.7,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    detail,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Color(0xFFAAB3A7),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  SizedBox(
+                    width: 78,
+                    child: Text(
+                      leading,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: SizedBox(
+                      height: 38,
+                      child: CustomPaint(
+                        painter: SparklinePainter(history, accent),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDiskCard(int index, DiskTelemetry disk) {
+    final id = 'disk-${disk.drive}';
+    final accent = index.isEven
+        ? const Color(0xFF69AFC2)
+        : const Color(0xFF9DAF72);
+    return _buildMetricCard(
+      id: id,
+      title: 'Диск $index (${disk.drive})',
+      accent: accent,
+      history: _telemetryService.diskHistory(disk.drive),
+      leading: '${disk.activityPercent.toStringAsFixed(0)}%',
+      detail: disk.type,
+      subtitle: disk.name.isEmpty ? 'Локальный диск' : disk.name,
+    );
+  }
+
+  Widget _buildNetworkCard() {
+    final selected = _selectedTelemetryCard == 'network';
+    String formatSpeed(double kbps) {
+      if (kbps >= 1000) {
+        return '${(kbps / 1000).toStringAsFixed(1)} Мбит/с';
+      }
+      return '${kbps.toStringAsFixed(0)} Кбит/с';
+    }
+
+    final history = [
+      _telemetry.networkReceiveKbps,
+      _telemetry.networkSendKbps,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GestureDetector(
+        onTap: () => setState(() => _selectedTelemetryCard = 'network'),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 112,
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: selected
+                ? const Color(0xFF1A251C)
+                : const Color(0xFF131A15),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF52C7D9)
+                  : const Color(0xFF303B32),
+              width: selected ? 1.2 : 0.7,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Ethernet',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'П: ${formatSpeed(_telemetry.networkReceiveKbps)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF69C8B5),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'О: ${formatSpeed(_telemetry.networkSendKbps)}',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF91AFCB),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(
+                      width: 100,
+                      height: 42,
+                      child: CustomPaint(
+                        painter: SparklinePainter(
+                          history,
+                          const Color(0xFF69C8B5),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SparklinePainter extends CustomPainter {
+  SparklinePainter(this.values, this.color);
+
+  final List<double> values;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFF2A342D)
+      ..strokeWidth = 0.5;
+    for (var i = 1; i < 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    if (values.isEmpty) return;
+    var maxValue = values.reduce((a, b) => a > b ? a : b);
+    if (maxValue <= 0) maxValue = 1;
+
+    final points = <Offset>[];
+    for (var i = 0; i < values.length; i++) {
+      final x = values.length == 1
+          ? size.width / 2
+          : size.width * i / (values.length - 1);
+      final normalized = (values[i] / maxValue).clamp(0.0, 1.0);
+      final y = size.height - normalized * (size.height - 4) - 2;
+      points.add(Offset(x, y));
+    }
+
+    final fillPath = Path()..moveTo(points.first.dx, size.height);
+    for (final point in points) {
+      fillPath.lineTo(point.dx, point.dy);
+    }
+    fillPath.lineTo(points.last.dx, size.height);
+    fillPath.close();
+    canvas.drawPath(
+      fillPath,
+      Paint()
+        ..color = color.withValues(alpha: 0.12)
+        ..style = PaintingStyle.fill,
+    );
+
+    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+    for (var i = 1; i < points.length; i++) {
+      linePath.lineTo(points[i].dx, points[i].dy);
+    }
+    canvas.drawPath(
+      linePath,
+      Paint()
+        ..color = color
+        ..strokeWidth = 1.5
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(SparklinePainter oldDelegate) =>
+      oldDelegate.values != values || oldDelegate.color != color;
 }

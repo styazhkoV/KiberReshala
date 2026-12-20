@@ -2,10 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kiber_reshala/main.dart';
 import 'package:kiber_reshala/domain/message_models.dart';
 import 'package:kiber_reshala/domain/session_models.dart';
+import 'package:kiber_reshala/services/windows_telemetry_service.dart';
 
 void main() {
   testWidgets('KiberReshalaApp builds workspace', (WidgetTester tester) async {
-    await tester.pumpWidget(const KiberReshalaApp());
+    await tester.pumpWidget(KiberReshalaApp(
+      telemetryService: WindowsTelemetryService(enabled: false),
+    ));
     await tester.pump();
 
     expect(find.text('KiberРешала'), findsOneWidget);

@@ -1,9 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"C:/Projects/KiberReshala/build/cmake_install.cmake",
-		"C:/Projects/KiberReshala/build/flutter/cmake_install.cmake",
-		"C:/Projects/KiberReshala/build/runner/cmake_install.cmake"
-	],
-	"Parallel" : false
-}

@@ -1,13 +1,13 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<Project ToolsVersion="18.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <CustomBuild Include="C:\Projects\KiberReshala\build\CMakeFiles\251be63884fd81776dadbd72d286f2c0\INSTALL_force.rule">
+    <CustomBuild Include="C:\src\projects\KiberReshala\build\CMakeFiles\dbe6235612e7204a212db3580905b455\INSTALL_force.rule">
       <Filter>CMake Rules</Filter>
     </CustomBuild>
   </ItemGroup>
   <ItemGroup>
     <Filter Include="CMake Rules">
-      <UniqueIdentifier>{3F0CC284-94B3-37AC-980D-E97650EAFF57}</UniqueIdentifier>
+      <UniqueIdentifier>{751847CF-5C2E-34CB-B1F7-5FAB7BC7E78A}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
 </Project>
