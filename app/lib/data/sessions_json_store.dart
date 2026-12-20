@@ -29,12 +29,6 @@ class SessionsJsonStore {
     }
 
     try {
-<<<<<<< HEAD
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final list = (decoded['sessions'] as List<dynamic>? ?? const [])
-          .whereType<Map<String, dynamic>>()
-          .map(ChatSession.fromJson)
-=======
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('Invalid sessions JSON');
@@ -48,7 +42,6 @@ class SessionsJsonStore {
       final list = rawSessions
           .whereType<Map>()
           .map((item) => ChatSession.fromJson(Map<String, dynamic>.from(item)))
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
           .toList();
 
       list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));

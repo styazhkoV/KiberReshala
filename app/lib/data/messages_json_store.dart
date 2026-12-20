@@ -36,26 +36,6 @@ class MessagesJsonStore {
       }
 
       final result = <String, List<ChatMessage>>{};
-<<<<<<< HEAD
-      for (final entry in rawMap.entries) {
-        final items =
-            (entry.value as List<dynamic>? ?? const [])
-                .whereType<Map<String, dynamic>>()
-                .map(ChatMessage.fromJson)
-                .map(
-                  (m) => m.status == MessageStatus.streaming
-                      ? m.copyWith(
-                          status: MessageStatus.cancelled,
-                          errorMessage:
-                              m.errorMessage ??
-                              'Генерация прервана при перезапуске',
-                        )
-                      : m,
-                )
-                .toList()
-              ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-        result[entry.key] = items;
-=======
       var changed = false;
       for (final entry in rawMessages.entries) {
         if (entry.key is! String || entry.value is! List) {
@@ -87,7 +67,6 @@ class MessagesJsonStore {
       }
       if (changed) {
         await saveAllBySession(result);
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
       }
       return result;
     } catch (_) {
@@ -143,9 +122,5 @@ class MessagesJsonStore {
       await tmpFile.copy(_file.path);
       await tmpFile.delete();
     }
-<<<<<<< HEAD
-    await tmpFile.rename(_file.path);
-=======
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
   }
 }

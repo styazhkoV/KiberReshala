@@ -149,22 +149,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
-<<<<<<< HEAD
-  Future<void> _checkOllamaHealth() async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
-    var ok = false;
-    try {
-      final req = await client.getUrl(
-        Uri.parse('http://127.0.0.1:11434/api/tags'),
-      );
-      final res = await req.close().timeout(const Duration(seconds: 2));
-      ok = res.statusCode == 200;
-      await res.drain<void>();
-    } catch (_) {
-      ok = false;
-    } finally {
-      client.close(force: true);
-=======
   void _recordCaseTurn(ChatSession session, ChatMessage message) {
     final turnRecord = _ragChunker.buildCaseTurnRecord(
       caseId: session.caseId,
@@ -191,7 +175,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
     if (changed) {
       await _messagesStore.saveForSession(sessionId, normalized);
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
     }
     return normalized;
   }
@@ -249,26 +232,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   }
 
   Future<void> _deleteSession(ChatSession session) async {
-<<<<<<< HEAD
-    final updatedList = _sessions.where((s) => s.id != session.id).toList();
-    final updatedMessages = Map<String, List<ChatMessage>>.from(
-      _messagesBySession,
-    )..remove(session.id);
-
-    setState(() {
-      _sessions = updatedList;
-      _messagesBySession = updatedMessages;
-      if (_activeSessionId == session.id) {
-        _activeSessionId = updatedList.isNotEmpty ? updatedList.first.id : null;
-      }
-    });
-
-    await _sessionsStore.saveSessions(updatedList);
-=======
     if (_sessions.length <= 1) return;
     final next = _sessions.where((s) => s.id != session.id).toList();
     await _sessionsStore.saveSessions(next);
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
     await _messagesStore.deleteSession(session.id);
 
     final nextActive = next.first;
@@ -395,40 +361,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     String? errorMessage;
 
     try {
-<<<<<<< HEAD
-      final history = currentList
-          .where((m) => m.id != assistantId && m.status != MessageStatus.error)
-          .map(
-            (m) => {
-              'role': m.sender == 'user' ? 'user' : 'assistant',
-              'content': m.content,
-            },
-          )
-          .toList();
-
-      final payload = {
-        'model': _selectedModel,
-        'stream': true,
-        'messages': [
-          {
-            'role': 'system',
-            'content':
-                'Ты агент KiberРешала в роли ${session.activeRoleCode} на стадии ${session.stage}. Отвечай кратко, по делу и на русском языке.',
-          },
-          ...history,
-        ],
-      };
-
-      final req = await client.postUrl(
-        Uri.parse('http://127.0.0.1:11434/api/chat'),
-      );
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode(payload));
-
-      final res = await req.close();
-      if (res.statusCode != 200) {
-        throw HttpException('Ollama HTTP ${res.statusCode}');
-=======
       await for (final chunk in _llmClient.streamChat(
         messages: historyMessages,
         cancelToken: cancelToken,
@@ -448,7 +380,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               )
               .toList();
         });
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
       }
     } on LlmException catch (e) {
       finalStatus = e.isCancelled
@@ -486,60 +417,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     await _messagesStore.saveForSession(session.id, nextMessages);
 
     if (!mounted) return;
-<<<<<<< HEAD
-    final list = List<ChatMessage>.from(
-      _messagesBySession[sessionId] ?? const [],
-    );
-    final idx = list.indexWhere((m) => m.id == messageId);
-    if (idx == -1) return;
-
-    list[idx] = list[idx].copyWith(
-      content: content,
-      status: status,
-      errorMessage: errorMessage,
-    );
-    setState(() => _messagesBySession[sessionId] = list);
-    _scrollToBottom();
-  }
-
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_messagesController.hasClients) return;
-      _messagesController.jumpTo(_messagesController.position.maxScrollExtent);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final query = _searchController.text.trim().toLowerCase();
-    final filteredSessions = query.isEmpty
-        ? _sessions
-        : _sessions
-              .where(
-                (s) =>
-                    s.title.toLowerCase().contains(query) ||
-                    s.caseId.toLowerCase().contains(query),
-              )
-              .toList();
-
-    return Scaffold(
-      body: Column(
-        children: [
-          _buildTopBar(),
-          Expanded(
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 260,
-                  child: _buildSessionsSidebar(filteredSessions),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: _buildChatArea()),
-                const VerticalDivider(width: 1),
-                SizedBox(width: 290, child: _buildContextPanel()),
-              ],
-            ),
-=======
     setState(() {
       _messages = nextMessages;
       _isStreaming = false;
@@ -569,7 +446,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           FilledButton(
             onPressed: () => Navigator.pop(ctx, 'pick'),
             child: const Text('Выбрать файлы'),
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
           ),
         ],
       ),
@@ -994,95 +870,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: _OliveTokens.border),
                 ),
-<<<<<<< HEAD
-              ),
-              IconButton(
-                onPressed: _createSession,
-                icon: const Icon(Icons.add),
-                tooltip: 'Новая сессия',
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: TextField(
-            controller: _searchController,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'Поиск по делу / названию...',
-              prefixIcon: Icon(Icons.search, size: 18),
-              isDense: true,
-              border: OutlineInputBorder(),
-            ),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: _loading
-              ? const Center(child: CircularProgressIndicator())
-              : ListView.builder(
-                  itemCount: sessions.length,
-                  itemBuilder: (_, index) {
-                    final session = sessions[index];
-                    final selected = session.id == _activeSession?.id;
-                    return Material(
-                      color: selected
-                          ? Theme.of(context).colorScheme.primaryContainer
-                                .withValues(alpha: 0.35)
-                          : Colors.transparent,
-                      child: ListTile(
-                        dense: true,
-                        selected: selected,
-                        title: Text(
-                          session.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '${session.caseId} · ${session.activeRoleCode}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () =>
-                            setState(() => _activeSessionId = session.id),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              session.shareMemory
-                                  ? Icons.hub_outlined
-                                  : Icons.lock_outline,
-                              size: 16,
-                            ),
-                            PopupMenuButton<String>(
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              iconSize: 18,
-                              onSelected: (value) {
-                                if (value == 'toggle_memory') {
-                                  _toggleShareMemory(session);
-                                } else if (value == 'delete') {
-                                  _deleteSession(session);
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'toggle_memory',
-                                  child: Text('Переключить общую память'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text('Удалить сессию'),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-=======
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1097,7 +884,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       style: TextStyle(
                         color: _OliveTokens.textSecondary,
                         fontWeight: FontWeight.w500,
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -1133,51 +919,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                     ),
                   ],
                 ),
-<<<<<<< HEAD
-        ),
-      ],
-    );
-  }
-
-  Widget _buildChatArea() {
-    final session = _activeSession;
-    final messages = _activeMessages;
-
-    return Column(
-      children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: _roles.map((role) {
-              final active = session?.activeRoleCode == role.code;
-              return Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text(role.label),
-                  selected: active,
-                  onSelected: (_) => _selectRole(role.code),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: ListView.builder(
-            controller: _messagesController,
-            padding: const EdgeInsets.all(14),
-            itemCount: messages.length,
-            itemBuilder: (_, index) {
-              final msg = messages[index];
-              final isUser = msg.sender == 'user';
-              return Align(
-                alignment: isUser
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-=======
               ),
             ),
           const SizedBox(height: 10),
@@ -1189,18 +930,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               itemBuilder: (_, i) {
                 final m = _messages[i];
                 return Container(
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: m.sender == 'user'
                         ? _OliveTokens.sageAccent.withValues(alpha: 0.14)
                         : _OliveTokens.surfaceElevated,
                     borderRadius: BorderRadius.circular(12),
-<<<<<<< HEAD
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest,
-=======
                     border: Border.all(
                       color: m.status == MessageStatus.error
                           ? Colors.redAccent.withValues(alpha: 0.65)
@@ -1208,7 +943,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                           ? _OliveTokens.sageAccent.withValues(alpha: 0.35)
                           : _OliveTokens.border,
                     ),
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1240,12 +974,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       ),
                       const SizedBox(height: 6),
                       SelectableText(
-<<<<<<< HEAD
-                        msg.content.isEmpty &&
-                                msg.status == MessageStatus.streaming
-                            ? 'Генерация...'
-                            : msg.content,
-=======
                         m.content.isEmpty && m.status == MessageStatus.streaming
                             ? 'Формируется ответ…'
                             : m.content,
@@ -1253,7 +981,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                           color: _OliveTokens.textPrimary,
                           height: 1.35,
                         ),
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
                       ),
                       if (m.errorMessage != null &&
                           m.errorMessage!.isNotEmpty) ...[
@@ -1313,8 +1040,6 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ),
     );
   }
-<<<<<<< HEAD
-=======
 
   Widget _buildRightInspector(ChatSession? active) {
     return Container(
@@ -1367,5 +1092,4 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ),
     );
   }
->>>>>>> 234149f5ccf42d74413ffc769ea178a408ed23d1
 }
