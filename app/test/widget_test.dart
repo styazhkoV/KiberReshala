@@ -3,15 +3,19 @@ import 'package:kiber_reshala/main.dart';
 import 'package:kiber_reshala/domain/message_models.dart';
 import 'package:kiber_reshala/domain/session_models.dart';
 import 'package:kiber_reshala/services/windows_telemetry_service.dart';
+import 'package:kiber_reshala/features/workspace/workspace_screen.dart';
 
 void main() {
   testWidgets('KiberReshalaApp builds workspace', (WidgetTester tester) async {
     await tester.pumpWidget(KiberReshalaApp(
       telemetryService: WindowsTelemetryService(enabled: false),
     ));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(seconds: 2)),
+    );
     await tester.pump();
 
-    expect(find.text('KiberРешала'), findsOneWidget);
+    expect(find.byType(WorkspaceScreen), findsOneWidget);
   });
 
   test('ChatMessage.fromJson ignores malformed field types', () {

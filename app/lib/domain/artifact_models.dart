@@ -1,5 +1,26 @@
 import 'dart:convert';
 
+class ArtifactFormatIndexer {
+  static const List<String> pickerExtensions = [
+    'txt',
+    'md',
+    'markdown',
+    'json',
+    'yaml',
+    'yml',
+    'xml',
+    'csv',
+    'sql',
+    'dart',
+    'rs',
+    'py',
+    'js',
+    'ts',
+    'ps1',
+    'log',
+  ];
+}
+
 enum ArtifactStatus {
   pending('PENDING'),
   indexed('INDEXED'),

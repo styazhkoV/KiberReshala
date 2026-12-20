@@ -115,20 +115,28 @@ class LlmClient {
   }
 
   Future<bool> checkHealth() async {
-    final client = HttpClient()..connectionTimeout = config.connectTimeout;
-    try {
-      final uri = config.mode == LlmBackendMode.ollama
-          ? _buildUri('/api/tags')
-          : _buildUri('/health');
-      final req = await client.getUrl(uri).timeout(config.connectTimeout);
-      final resp = await req.close().timeout(config.connectTimeout);
-      await resp.drain<void>();
-      return resp.statusCode >= 200 && resp.statusCode < 300;
-    } catch (_) {
-      return false;
-    } finally {
-      client.close(force: true);
+    final paths = config.mode == LlmBackendMode.ollama
+        ? const ['/api/tags', '/api/version', '/v1/models']
+        : const ['/v1/models', '/health'];
+
+    for (final path in paths) {
+      final client = HttpClient()..connectionTimeout = config.connectTimeout;
+      try {
+        final req = await client
+            .getUrl(_buildUri(path))
+            .timeout(config.connectTimeout);
+        final resp = await req.close().timeout(config.connectTimeout);
+        await resp.drain<void>();
+        if (resp.statusCode >= 200 && resp.statusCode < 300) {
+          return true;
+        }
+      } catch (_) {
+        // Try the next supported local endpoint.
+      } finally {
+        client.close(force: true);
+      }
     }
+    return false;
   }
 
   Stream<String> streamChat({
@@ -180,10 +188,17 @@ class LlmClient {
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final errBody = await response.transform(utf8.decoder).join();
         final trimmed = errBody.trim();
+        if (response.statusCode == 500) {
+          throw const LlmException(
+            'Локальная модель вернула HTTP 500. Проверьте загрузку Ollama-модели '
+            'qwen3.5:4b или qwen2.5-coder:7b.',
+            statusCode: 500,
+          );
+        }
         throw LlmException(
           trimmed.isEmpty
               ? 'Ошибка локального LLM (HTTP ${response.statusCode})'
-              : 'HTTP ${response.statusCode}: $trimmed',
+              : 'HTTP ${response.statusCode}: ${trimmed.length > 300 ? '${trimmed.substring(0, 300)}…' : trimmed}',
           statusCode: response.statusCode,
         );
       }
@@ -234,11 +249,14 @@ class LlmClient {
       rethrow;
     } on TimeoutException {
       throw const LlmException('Превышено время ожидания ответа от локального LLM');
-    } on SocketException catch (e) {
+    } on SocketException {
       if (cancelToken?.isCancelled == true) {
         throw const LlmException('Генерация отменена пользователем', isCancelled: true);
       }
-      throw LlmException('Нет соединения с локальным LLM (${config.baseUrl}): ${e.message}');
+      throw LlmException(
+        'Нет соединения с локальным LLM (${config.baseUrl}). '
+        'Запустите Ollama и проверьте модели qwen3.5:4b / qwen2.5-coder:7b.',
+      );
     } on HttpException catch (e) {
       if (cancelToken?.isCancelled == true) {
         throw const LlmException('Генерация отменена пользователем', isCancelled: true);
