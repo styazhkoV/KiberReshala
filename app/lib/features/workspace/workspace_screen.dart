@@ -315,11 +315,17 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       _isStreaming = true;
     });
 
-    final artifactsContext = session.shareMemory
+    final hasIndexedArtifacts = _artifacts.any(
+      (artifact) =>
+          artifact.status == ArtifactStatus.indexed &&
+          artifact.enabledForLlm &&
+          artifact.extractedText.isNotEmpty,
+    );
+    final artifactsContext = session.shareMemory && hasIndexedArtifacts
         ? await _artifactsService.buildContextBlock(
             sessionId: session.id,
             userPrompt: prompt,
-            maxChars: 8000,
+            maxChars: 6000,
           )
         : '';
 
@@ -380,7 +386,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       }
     }
 
-    final finalContent = buffer.toString();
+    final streamedContent = buffer.toString();
+    final finalContent =
+        finalStatus == MessageStatus.error ||
+            finalStatus == MessageStatus.cancelled
+        ? ''
+        : streamedContent;
 
     late ChatMessage finalAssistant;
     nextMessages = _messages.map((m) {
@@ -889,7 +900,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${m.agentRole} · ${m.sender == 'user' ? 'Пользователь' : 'Ассистент'}',
+                              '${m.agentRole} · ${m.sender == 'user' ? 'Пользователь' : 'Ассистент'}${m.sender == 'assistant' && m.modelName != null ? ' · ${m.modelName}' : ''}',
                               style: const TextStyle(
                                 color: _OliveTokens.textSecondary,
                                 fontSize: 12,

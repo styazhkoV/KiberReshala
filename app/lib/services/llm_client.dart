@@ -110,6 +110,13 @@ class LlmClient {
     final normalizedBase = config.baseUrl.endsWith('/')
         ? config.baseUrl.substring(0, config.baseUrl.length - 1)
         : config.baseUrl;
+    if (normalizedBase.endsWith('/v1') && path == '/v1/chat/completions') {
+      return Uri.parse('$normalizedBase/chat/completions');
+    }
+    if (normalizedBase.endsWith('/v1') &&
+        (path == '/v1/models' || path == '/health')) {
+      return Uri.parse('$normalizedBase${path == '/v1/models' ? '/models' : '/health'}');
+    }
     final normalizedPath = path.startsWith('/') ? path : '/$path';
     return Uri.parse('$normalizedBase$normalizedPath');
   }
@@ -254,14 +261,17 @@ class LlmClient {
         throw const LlmException('Генерация отменена пользователем', isCancelled: true);
       }
       throw LlmException(
-        'Нет соединения с локальным LLM (${config.baseUrl}). '
-        'Запустите Ollama и проверьте модели qwen3.5:4b / qwen2.5-coder:7b.',
+        'Нет соединения с локальным LLM (${config.baseUrl}): connection refused. '
+        'Запустите Ollama и загрузите модель qwen3.5:4b или qwen2.5-coder:7b.',
       );
     } on HttpException catch (e) {
       if (cancelToken?.isCancelled == true) {
         throw const LlmException('Генерация отменена пользователем', isCancelled: true);
       }
-      throw LlmException('HttpException: ${e.message}');
+      throw LlmException(
+        'HTTP-соединение с локальным LLM недоступно: ${e.message}. '
+        'Проверьте Ollama на 127.0.0.1:11434.',
+      );
     } catch (e) {
       if (cancelToken?.isCancelled == true) {
         throw const LlmException('Генерация отменена пользователем', isCancelled: true);
