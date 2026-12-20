@@ -7,9 +7,11 @@ import 'package:kiber_reshala/features/workspace/workspace_screen.dart';
 
 void main() {
   testWidgets('KiberReshalaApp builds workspace', (WidgetTester tester) async {
-    await tester.pumpWidget(KiberReshalaApp(
-      telemetryService: WindowsTelemetryService(enabled: false),
-    ));
+    await tester.pumpWidget(
+      KiberReshalaApp(
+        telemetryService: WindowsTelemetryService(enabled: false),
+      ),
+    );
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(seconds: 2)),
     );

@@ -1,7 +1,7 @@
 import 'dart:core';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
+import 'package:file_picker/file_picker.dart' as file_picker;
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/artifacts_json_store.dart';
@@ -142,7 +142,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   void _rebuildChunksForArtifacts(List<ArtifactRecord> artifacts) {
     _ragChunksByArtifact.clear();
     for (final art in artifacts) {
-      if (art.status == ArtifactStatus.indexed && art.extractedText.isNotEmpty) {
+      if (art.status == ArtifactStatus.indexed &&
+          art.extractedText.isNotEmpty) {
         _ragChunksByArtifact[art.id] = _ragChunker.chunkArtifact(art);
       }
     }
@@ -222,7 +223,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       shareMemory: !session.shareMemory,
       updatedAt: DateTime.now(),
     );
-    final next = _sessions.map((s) => s.id == session.id ? updated : s).toList();
+    final next = _sessions
+        .map((s) => s.id == session.id ? updated : s)
+        .toList();
     await _sessionsStore.saveSessions(next);
     if (!mounted) return;
     setState(() => _sessions = next);
@@ -255,7 +258,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       activeRoleCode: roleCode,
       updatedAt: DateTime.now(),
     );
-    final next = _sessions.map((s) => s.id == session.id ? updated : s).toList();
+    final next = _sessions
+        .map((s) => s.id == session.id ? updated : s)
+        .toList();
     await _sessionsStore.saveSessions(next);
     if (!mounted) return;
     setState(() => _sessions = next);
@@ -338,7 +343,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       if (artifactsContext.isNotEmpty)
         LlmMessage(role: 'system', content: artifactsContext),
       ...nextMessages
-          .where((m) => m.id != assistantId && m.status == MessageStatus.completed)
+          .where(
+            (m) => m.id != assistantId && m.status == MessageStatus.completed,
+          )
           .take(8)
           .map(
             (m) => LlmMessage(
@@ -375,7 +382,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         });
       }
     } on LlmException catch (e) {
-      finalStatus = e.isCancelled ? MessageStatus.cancelled : MessageStatus.error;
+      finalStatus = e.isCancelled
+          ? MessageStatus.cancelled
+          : MessageStatus.error;
       errorMessage = e.message;
     } catch (e) {
       finalStatus = MessageStatus.error;
@@ -447,8 +456,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       return;
     }
 
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.custom,
+    final result = await file_picker.FilePicker.platform.pickFiles(
+      type: file_picker.FileType.custom,
       allowedExtensions: ArtifactFormatIndexer.pickerExtensions,
       allowMultiple: true,
     );
@@ -465,8 +474,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         );
         if (ingested.status == ArtifactStatus.indexed &&
             ingested.extractedText.isNotEmpty) {
-          _ragChunksByArtifact[ingested.id] =
-              _ragChunker.chunkArtifact(ingested);
+          _ragChunksByArtifact[ingested.id] = _ragChunker.chunkArtifact(
+            ingested,
+          );
         }
       }
       final updated = await _artifactsStore.listForSession(session.id);
@@ -489,8 +499,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             controller: controller,
             decoration: const InputDecoration(
               labelText: 'Путь к документу',
-              hintText:
-                  'Форматы: .txt, .md, .markdown, .json, .yaml, .yml, .xml, .csv, .sql, .dart, .rs, .py, .js, .ts, .ps1, .log',
+              hintText: 'Форматы: .txt, .md, .markdown, .json, .yaml, .yml, .xml, .csv, .sql, .dart, .rs, .py, .js, .ts, .ps1, .log',
             ),
           ),
         ),
@@ -564,10 +573,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (session == null) return;
     final nextVerified = !item.verifiedByUser;
     await _artifactsStore.upsert(
-      item.copyWith(
-        verifiedByUser: nextVerified,
-        needsReview: !nextVerified,
-      ),
+      item.copyWith(verifiedByUser: nextVerified, needsReview: !nextVerified),
     );
     final updated = await _artifactsStore.listForSession(session.id);
     if (!mounted) return;
@@ -705,12 +711,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final filtered = query.isEmpty
         ? _sessions
         : _sessions
-            .where(
-              (s) =>
-                  s.title.toLowerCase().contains(query) ||
-                  s.caseId.toLowerCase().contains(query),
-            )
-            .toList();
+              .where(
+                (s) =>
+                    s.title.toLowerCase().contains(query) ||
+                    s.caseId.toLowerCase().contains(query),
+              )
+              .toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -854,20 +860,65 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       child: Column(
         children: [
           if (active != null)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _roles.map((r) {
-                  final selected = active.activeRoleCode == r.code;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(r.label),
-                      selected: selected,
-                      onSelected: (_) => _selectRole(r.code),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 280),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  color: _OliveTokens.surfaceElevated,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: _OliveTokens.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.psychology_alt,
+                      size: 18,
+                      color: _OliveTokens.sageAccent,
                     ),
-                  );
-                }).toList(),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Навыки:',
+                      style: TextStyle(
+                        color: _OliveTokens.textSecondary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    DropdownButtonHideUnderline(
+                      child: DropdownButton<String>(
+                        key: const Key('skills_role_dropdown'),
+                        value:
+                            _roles.any((r) => r.code == active.activeRoleCode)
+                            ? active.activeRoleCode
+                            : 'BA',
+                        isDense: true,
+                        dropdownColor: _OliveTokens.surfaceElevated,
+                        icon: const Icon(
+                          Icons.keyboard_arrow_down,
+                          size: 18,
+                          color: _OliveTokens.textSecondary,
+                        ),
+                        style: const TextStyle(color: _OliveTokens.textPrimary),
+                        items: _roles
+                            .map(
+                              (r) => DropdownMenuItem(
+                                value: r.code,
+                                child: Text(r.label),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (roleCode) {
+                          if (roleCode != null) {
+                            _selectRole(roleCode);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           const SizedBox(height: 10),
@@ -889,8 +940,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       color: m.status == MessageStatus.error
                           ? Colors.redAccent.withValues(alpha: 0.65)
                           : m.sender == 'user'
-                              ? _OliveTokens.sageAccent.withValues(alpha: 0.35)
-                              : _OliveTokens.border,
+                          ? _OliveTokens.sageAccent.withValues(alpha: 0.35)
+                          : _OliveTokens.border,
                     ),
                   ),
                   child: Column(
@@ -914,7 +965,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                               child: SizedBox(
                                 width: 12,
                                 height: 12,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             ),
                         ],
