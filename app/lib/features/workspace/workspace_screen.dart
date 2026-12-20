@@ -427,9 +427,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (session == null) return;
 
     final action = await showDialog<String>(
-    await _pickArtifactFilesByManualPath(session);
+    await pickArtifactFilesByManualPath(session);
 
-  Future<void> _pickArtifactFilesByManualPath(ChatSession session) async {
+  Future<void> pickArtifactFilesByManualPath(ChatSession session) async {
     final controller = TextEditingController();
     final path = await showDialog<String>(
       context: context,
@@ -479,7 +479,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
-  Future<void> _submitPastedArtifactText(String title, String text) async {
+  Future<void> submitPastedArtifactText(String title, String text) async {
     final session = _activeSession;
     if (session == null) return;
 
@@ -499,7 +499,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     }
   }
 
-  Future<void> _toggleArtifactEnabled(ArtifactRecord item) async {
+  Future<void> toggleArtifactEnabled(ArtifactRecord item) async {
     final session = _activeSession;
     if (session == null) return;
     await _artifactsStore.upsert(
@@ -510,7 +510,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     setState(() => _artifacts = updated);
   }
 
-  Future<void> _toggleArtifactVerified(ArtifactRecord item) async {
+  Future<void> toggleArtifactVerified(ArtifactRecord item) async {
     final session = _activeSession;
     if (session == null) return;
     final nextVerified = !item.verifiedByUser;
@@ -522,7 +522,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     setState(() => _artifacts = updated);
   }
 
-  Future<void> _deleteArtifact(ArtifactRecord item) async {
+  Future<void> deleteArtifact(ArtifactRecord item) async {
     final session = _activeSession;
     if (session == null) return;
     await _artifactsStore.delete(item.id);
@@ -549,16 +549,16 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         padding: const EdgeInsets.all(12),
         child: Column(
           children: [
-            _buildTopBar(active),
+            buildTopBar(active),
             const SizedBox(height: 12),
             Expanded(
               child: Row(
                 children: [
-                  SizedBox(width: 250, child: _buildSessionsRail()),
+                  SizedBox(width: 250, child: buildSessionsRail()),
                   const SizedBox(width: 12),
-                  Expanded(child: _buildChatCanvas(active)),
+                  Expanded(child: buildChatCanvas(active)),
                   const SizedBox(width: 12),
-                  SizedBox(width: 310, child: _buildRightInspector(active)),
+                  SizedBox(width: 310, child: buildRightInspector(active)),
                 ],
               ),
             ),
@@ -568,7 +568,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  Widget _buildTopBar(ChatSession? active) {
+  Widget buildTopBar(ChatSession? active) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
@@ -648,7 +648,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  Widget _buildSessionsRail() {
+  Widget buildSessionsRail() {
     final query = _searchController.text.trim().toLowerCase();
     final filtered = query.isEmpty
         ? _sessions
@@ -791,7 +791,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  Widget _buildChatCanvas(ChatSession? active) {
+  Widget buildChatCanvas(ChatSession? active) {
     return Container(
       decoration: BoxDecoration(
         color: _OliveTokens.surface,
@@ -983,7 +983,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
-  Widget _buildRightInspector(ChatSession? active) {
+  Widget buildRightInspector(ChatSession? active) {
     return Container(
       decoration: BoxDecoration(
         color: _OliveTokens.surface,
@@ -1024,10 +1024,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                     items: _artifacts,
                     isBusy: _artifactsBusy,
                     onPickFiles: _pickArtifactFiles,
-                    onSubmitText: _submitPastedArtifactText,
-                    onToggleEnabled: _toggleArtifactEnabled,
-                    onToggleVerified: _toggleArtifactVerified,
-                    onDelete: _deleteArtifact,
+                    onSubmitText: submitPastedArtifactText,
+                    onToggleEnabled: toggleArtifactEnabled,
+                    onToggleVerified: toggleArtifactVerified,
+                    onDelete: deleteArtifact,
                   ),
           ),
         ],
