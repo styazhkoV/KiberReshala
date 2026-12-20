@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "runner/Profile/kiber_reshala.exe"
+			"path" : "runner/Debug/kiber_reshala.exe"
 		},
 		{
-			"path" : "runner/Profile/kiber_reshala.pdb"
+			"path" : "runner/Debug/kiber_reshala.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -140,6 +140,12 @@
 			{
 				"command" : 6,
 				"file" : 1,
+				"line" : 45,
+				"parent" : 9
+			},
+			{
+				"command" : 6,
+				"file" : 1,
 				"line" : 44,
 				"parent" : 9
 			},
@@ -179,7 +185,7 @@
 			"compileCommandFragments" : 
 			[
 				{
-					"fragment" : "/DWIN32 /D_WINDOWS /W3 /GR /EHsc /MD /O2 /Ob2 /DNDEBUG -std:c++17"
+					"fragment" : "/DWIN32 /D_WINDOWS /W3 /GR /EHsc /MDd /Zi /Ob0 /Od /RTC1 -std:c++17"
 				},
 				{
 					"backtrace" : 10,
@@ -230,6 +236,10 @@
 				},
 				{
 					"backtrace" : 19,
+					"define" : "_DEBUG"
+				},
+				{
+					"backtrace" : 20,
 					"define" : "_HAS_EXCEPTIONS=0"
 				},
 				{
@@ -240,7 +250,7 @@
 			"includes" : 
 			[
 				{
-					"backtrace" : 20,
+					"backtrace" : 21,
 					"path" : "C:/Projects/KiberReshala/app/windows"
 				},
 				{
@@ -257,7 +267,7 @@
 			{
 				"backtraces" : 
 				[
-					21
+					22
 				],
 				"standard" : "17"
 			},
@@ -274,7 +284,7 @@
 			"compileCommandFragments" : 
 			[
 				{
-					"fragment" : "-DWIN32"
+					"fragment" : "-DWIN32 -D_DEBUG"
 				}
 			],
 			"defines" : 
@@ -309,6 +319,10 @@
 				},
 				{
 					"backtrace" : 19,
+					"define" : "_DEBUG"
+				},
+				{
+					"backtrace" : 20,
 					"define" : "_HAS_EXCEPTIONS=0"
 				},
 				{
@@ -319,7 +333,7 @@
 			"includes" : 
 			[
 				{
-					"backtrace" : 20,
+					"backtrace" : 21,
 					"path" : "C:/Projects/KiberReshala/app/windows"
 				},
 				{
@@ -341,12 +355,12 @@
 	"dependencies" : 
 	[
 		{
-			"backtrace" : 8,
-			"id" : "flutter_assemble::@2bb09fbb03a373b2cb34"
-		},
-		{
 			"backtrace" : 4,
 			"id" : "flutter_wrapper_app::@2bb09fbb03a373b2cb34"
+		},
+		{
+			"backtrace" : 8,
+			"id" : "flutter_assemble::@2bb09fbb03a373b2cb34"
 		},
 		{
 			"id" : "ZERO_CHECK::@6890427a1f51a3e7e1df"
@@ -359,7 +373,7 @@
 		[
 			{
 				"backtrace" : 3,
-				"path" : "C:/Projects/KiberReshala/build/runner/Profile"
+				"path" : "C:/Projects/KiberReshala/build/runner/Debug"
 			}
 		],
 		"prefix" : 
@@ -372,11 +386,11 @@
 		"commandFragments" : 
 		[
 			{
-				"fragment" : "/DWIN32 /D_WINDOWS /W3 /GR /EHsc /MD /O2 /Ob2 /DNDEBUG",
+				"fragment" : "/DWIN32 /D_WINDOWS /W3 /GR /EHsc /MDd /Zi /Ob0 /Od /RTC1",
 				"role" : "flags"
 			},
 			{
-				"fragment" : "/machine:x64 /INCREMENTAL:NO",
+				"fragment" : "/machine:x64 /debug /INCREMENTAL",
 				"role" : "flags"
 			},
 			{
@@ -385,7 +399,7 @@
 			},
 			{
 				"backtrace" : 4,
-				"fragment" : "..\\flutter\\Profile\\flutter_wrapper_app.lib",
+				"fragment" : "..\\flutter\\Debug\\flutter_wrapper_app.lib",
 				"role" : "libraries"
 			},
 			{

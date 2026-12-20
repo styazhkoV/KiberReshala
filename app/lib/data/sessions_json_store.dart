@@ -33,9 +33,11 @@ class SessionsJsonStore {
     final raw = await _file.readAsString(encoding: utf8);
     if (raw.trim().isEmpty) return [];
 
-    final decoded = jsonDecode(raw) as Map<String, dynamic>;
-    final list = (decoded['sessions'] as List<dynamic>? ?? [])
-        .map((e) => ChatSession.fromJson(e as Map<String, dynamic>))
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return [];
+    final list = (decoded['sessions'] as List<dynamic>? ?? const [])
+        .whereType<Map>()
+        .map((e) => ChatSession.fromJson(Map<String, dynamic>.from(e)))
         .toList();
 
     list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));

@@ -12,12 +12,13 @@ class ChatSession {
   final String id;
   final String title;
   final String caseId;
-  final String stage; // BUSINESS_REQUIREMENTS | TECHNICAL_SPEC | ARCHITECTURE
-  final String activeRoleCode; // BA | SA | ARCHITECT | CODER
+  final String stage;
+  final String activeRoleCode;
   final bool shareMemory;
   final DateTime updatedAt;
 
   ChatSession copyWith({
+    String? id,
     String? title,
     String? caseId,
     String? stage,
@@ -26,7 +27,7 @@ class ChatSession {
     DateTime? updatedAt,
   }) {
     return ChatSession(
-      id: id,
+      id: id ?? this.id,
       title: title ?? this.title,
       caseId: caseId ?? this.caseId,
       stage: stage ?? this.stage,
@@ -36,24 +37,27 @@ class ChatSession {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'case_id': caseId,
-        'stage': stage,
-        'active_agent_role': activeRoleCode,
-        'share_memory': shareMemory ? 1 : 0,
-        'updated_at': updatedAt.toIso8601String(),
-      };
+  factory ChatSession.fromJson(Map<String, dynamic> json) {
+    return ChatSession(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? 'Новая сессия',
+      caseId: json['case_id'] as String? ?? 'CASE-001',
+      stage: json['stage'] as String? ?? 'BUSINESS_REQUIREMENTS',
+      activeRoleCode: json['active_role_code'] as String? ?? 'BA',
+      shareMemory: json['share_memory'] as bool? ?? true,
+      updatedAt:
+          DateTime.tryParse(json['updated_at'] as String? ?? '') ??
+          DateTime.now(),
+    );
+  }
 
-  factory ChatSession.fromJson(Map<String, dynamic> json) => ChatSession(
-        id: json['id'] as String,
-        title: json['title'] as String? ?? 'Без названия',
-        caseId: json['case_id'] as String? ?? 'CASE-DEFAULT',
-        stage: json['stage'] as String? ?? 'BUSINESS_REQUIREMENTS',
-        activeRoleCode: json['active_agent_role'] as String? ?? 'BA',
-        shareMemory: (json['share_memory'] as int? ?? 1) == 1,
-        updatedAt: DateTime.tryParse(json['updated_at'] as String? ?? '') ??
-            DateTime.now(),
-      );
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'title': title,
+    'case_id': caseId,
+    'stage': stage,
+    'active_role_code': activeRoleCode,
+    'share_memory': shareMemory,
+    'updated_at': updatedAt.toIso8601String(),
+  };
 }

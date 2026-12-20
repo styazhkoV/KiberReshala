@@ -2,7 +2,9 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/messages_json_store.dart';
 import '../../data/sessions_json_store.dart';
+import '../../domain/message_models.dart';
 import '../../domain/session_models.dart';
 
 enum AgentRole {
@@ -45,6 +47,7 @@ class WorkspaceScreen extends StatefulWidget {
 
 class _WorkspaceScreenState extends State<WorkspaceScreen> {
   final SessionsJsonStore _sessionsStore = SessionsJsonStore();
+  final MessagesJsonStore _messagesStore = MessagesJsonStore();
   final TextEditingController _promptController = TextEditingController();
 
   List<ChatSession> _sessions = [];
@@ -56,7 +59,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   String _model = 'qwen3.5:4b';
   bool _loopbackOnline = false;
 
-  final Map<String, List<_ChatItem>> _messagesBySession = {};
+  final Map<String, List<ChatMessage>> _messagesBySession = {};
 
   @override
   void initState() {
@@ -78,73 +81,120 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
   }
 
+  Future<List<ChatMessage>> _loadNormalizedMessages(String sessionId) async {
+    final raw = await _messagesStore.loadForSession(sessionId);
+    var changed = false;
+    final normalized = raw.map((m) {
+      if (m.status == MessageStatus.streaming) {
+        changed = true;
+        return m.copyWith(
+          status: MessageStatus.cancelled,
+          errorMessage: 'Прервано при перезапуске приложения',
+        );
+      }
+      return m;
+    }).toList();
+    if (changed) {
+      await _messagesStore.saveForSession(sessionId, normalized);
+    }
+    return normalized;
+  }
+
   Future<void> _initSessions() async {
     final loaded = await _sessionsStore.loadSessions();
     if (!mounted) return;
 
     final first = loaded.isNotEmpty ? loaded.first : null;
+    List<ChatMessage> firstMessages = const [];
+    if (first != null) {
+      firstMessages = await _loadNormalizedMessages(first.id);
+      if (firstMessages.isEmpty) {
+        firstMessages = [
+          ChatMessage(
+            id: 'sys-${first.id}',
+            sessionId: first.id,
+            sender: 'system',
+            agentRole: first.activeRoleCode,
+            content: 'Сессия «${first.title}» (${first.caseId}) загружена.',
+            status: MessageStatus.completed,
+            createdAt: DateTime.now(),
+          ),
+        ];
+        await _messagesStore.saveForSession(first.id, firstMessages);
+      }
+    }
+
+    if (!mounted) return;
     setState(() {
       _sessions = loaded;
       _activeSessionId = first?.id;
-      _role = first != null ? AgentRole.fromCode(first.activeRoleCode) : AgentRole.ba;
+      _role = first != null
+          ? AgentRole.fromCode(first.activeRoleCode)
+          : AgentRole.ba;
       _loadingSessions = false;
       if (first != null) {
-        _messagesBySession.putIfAbsent(
-          first.id,
-          () => [
-            _ChatItem(
-              sender: 'system',
-              role: _role,
-              text: 'Сессия «${first.title}» (${first.caseId}) загружена.',
-            ),
-          ],
-        );
+        _messagesBySession[first.id] = firstMessages;
       }
     });
   }
 
   Future<void> _selectSession(ChatSession session) async {
+    final loaded = await _loadNormalizedMessages(session.id);
+    if (!mounted) return;
+
     setState(() {
       _activeSessionId = session.id;
       _role = AgentRole.fromCode(session.activeRoleCode);
-      _messagesBySession.putIfAbsent(
-        session.id,
-        () => [
-          _ChatItem(
-            sender: 'system',
-            role: _role,
-            text: 'Активна сессия «${session.title}» · этап ${session.stage}.',
-          ),
-        ],
-      );
+      _messagesBySession[session.id] = loaded.isEmpty
+          ? [
+              ChatMessage(
+                id: 'sys-${session.id}',
+                sessionId: session.id,
+                sender: 'system',
+                agentRole: session.activeRoleCode,
+                content:
+                    'Активна сессия «${session.title}» · этап ${session.stage}.',
+                status: MessageStatus.completed,
+                createdAt: DateTime.now(),
+              ),
+            ]
+          : loaded;
     });
   }
 
   Future<void> _createSession() async {
     final baseCaseId = _activeSession?.caseId ?? 'CASE-001';
+    final now = DateTime.now();
     final created = ChatSession(
-      id: 'sess-${DateTime.now().millisecondsSinceEpoch}',
+      id: 'sess-${now.millisecondsSinceEpoch}',
       title: 'Сессия ${_sessions.length + 1}',
       caseId: baseCaseId,
       stage: 'BUSINESS_REQUIREMENTS',
       activeRoleCode: _role.code,
       shareMemory: true,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
     final updated = [created, ..._sessions];
     await _sessionsStore.saveSessions(updated);
+
+    final initialMessages = [
+      ChatMessage(
+        id: 'sys-${created.id}',
+        sessionId: created.id,
+        sender: 'system',
+        agentRole: _role.code,
+        content: 'Создана сессия «${created.title}» (${created.caseId}).',
+        status: MessageStatus.completed,
+        createdAt: now,
+      ),
+    ];
+    await _messagesStore.saveForSession(created.id, initialMessages);
     if (!mounted) return;
 
     setState(() {
       _sessions = updated;
       _activeSessionId = created.id;
-      _messagesBySession[created.id] = [
-        _ChatItem(
-          sender: 'system',
-          role: _role,
-          text: 'Создана сессия «${created.title}» (${created.caseId}).',
-        ),
-      ];
+      _messagesBySession[created.id] = initialMessages;
     });
   }
 
@@ -156,10 +206,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       activeRoleCode: role.code,
       updatedAt: DateTime.now(),
     );
-    final updatedList = _sessions
-        .map((s) => s.id == current.id ? updatedSession : s)
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final updatedList =
+        _sessions.map((s) => s.id == current.id ? updatedSession : s).toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     await _sessionsStore.saveSessions(updatedList);
     if (!mounted) return;
@@ -188,6 +237,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (_sessions.length <= 1) return;
     final next = _sessions.where((s) => s.id != session.id).toList();
     await _sessionsStore.saveSessions(next);
+    await _messagesStore.deleteSession(session.id);
     if (!mounted) return;
 
     setState(() {
@@ -205,24 +255,42 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final session = _activeSession;
     if (text.isEmpty || session == null) return;
 
-    final currentList = List<_ChatItem>.from(_messagesBySession[session.id] ?? []);
-    currentList.add(_ChatItem(sender: 'user', role: _role, text: text));
+    final now = DateTime.now();
+    final currentList = List<ChatMessage>.from(
+      _messagesBySession[session.id] ?? const [],
+    );
     currentList.add(
-      _ChatItem(
+      ChatMessage(
+        id: 'msg-${now.microsecondsSinceEpoch}-u',
+        sessionId: session.id,
+        sender: 'user',
+        agentRole: _role.code,
+        content: text,
+        status: MessageStatus.completed,
+        createdAt: now,
+      ),
+    );
+    currentList.add(
+      ChatMessage(
+        id: 'msg-${now.microsecondsSinceEpoch + 1}-a',
+        sessionId: session.id,
         sender: 'assistant',
-        role: _role,
-        text: 'Черновик ответа в режиме ${_role.code} (модель $_model). '
-            'Подключите клиент 127.0.0.1 для потокового вывода.',
+        agentRole: _role.code,
+        content:
+            'Черновик ответа в режиме ${_role.code} (модель $_model). Подключите клиент 127.0.0.1 для потокового вывода.',
+        status: MessageStatus.completed,
+        modelName: _model,
+        createdAt: now.add(const Duration(milliseconds: 1)),
       ),
     );
 
-    final updatedSession = session.copyWith(updatedAt: DateTime.now());
-    final updatedSessions = _sessions
-        .map((s) => s.id == session.id ? updatedSession : s)
-        .toList()
-      ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    final updatedSession = session.copyWith(updatedAt: now);
+    final updatedSessions =
+        _sessions.map((s) => s.id == session.id ? updatedSession : s).toList()
+          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     await _sessionsStore.saveSessions(updatedSessions);
+    await _messagesStore.saveForSession(session.id, currentList);
     if (!mounted) return;
 
     setState(() {
@@ -271,21 +339,32 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ),
       child: Row(
         children: [
-          const Icon(Icons.eco_outlined, color: _OliveTokens.sageAccent, size: 20),
+          const Icon(
+            Icons.eco_outlined,
+            color: _OliveTokens.sageAccent,
+            size: 20,
+          ),
           const SizedBox(width: 10),
-          const Text(
-            'KiberРешала',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 15,
-              color: _OliveTokens.textPrimary,
+          const Flexible(
+            child: Text(
+              'KiberРешала',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 15,
+                color: _OliveTokens.textPrimary,
+              ),
             ),
           ),
           if (active != null) ...[
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Flexible(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: _OliveTokens.surfaceCard,
                   borderRadius: BorderRadius.circular(14),
@@ -303,56 +382,84 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               ),
             ),
           ],
-          const SizedBox(width: 12),
-          DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _model,
-              dropdownColor: _OliveTokens.surfaceElevated,
-              borderRadius: BorderRadius.circular(16),
-              style: const TextStyle(color: _OliveTokens.textPrimary, fontSize: 13),
-              items: const [
-                DropdownMenuItem(value: 'qwen3.5:4b', child: Text('Ollama · qwen3.5:4b')),
-                DropdownMenuItem(value: 'llama-server', child: Text('llama-server · GGUF')),
-              ],
-              onChanged: (v) => setState(() => _model = v ?? _model),
+          const SizedBox(width: 14),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 170),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _model,
+                  isDense: true,
+                  isExpanded: true,
+                  dropdownColor: _OliveTokens.surfaceElevated,
+                  borderRadius: BorderRadius.circular(16),
+                  style: const TextStyle(
+                    color: _OliveTokens.textPrimary,
+                    fontSize: 13,
+                  ),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'qwen3.5:4b',
+                      child: Text('Ollama · qwen3.5:4b'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'llama-server',
+                      child: Text('llama-server · GGUF'),
+                    ),
+                  ],
+                  onChanged: (v) => setState(() => _model = v ?? _model),
+                ),
+              ),
             ),
           ),
           const Spacer(),
-          InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => setState(() => _loopbackOnline = !_loopbackOnline),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: _loopbackOnline
-                    ? const Color(0xFF1A3324)
-                    : const Color(0xFF2B2918),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: _loopbackOnline
-                      ? const Color(0xFF4ADE80).withValues(alpha: 0.45)
-                      : const Color(0xFFC2B280).withValues(alpha: 0.45),
+          Flexible(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => setState(() => _loopbackOnline = !_loopbackOnline),
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 190),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
                 ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.circle,
-                    size: 9,
+                decoration: BoxDecoration(
+                  color: _loopbackOnline
+                      ? const Color(0xFF1A3324)
+                      : const Color(0xFF2B2918),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
                     color: _loopbackOnline
-                        ? const Color(0xFF4ADE80)
-                        : const Color(0xFFD4C07A),
+                        ? const Color(0xFF4ADE80).withValues(alpha: 0.45)
+                        : const Color(0xFFC2B280).withValues(alpha: 0.45),
                   ),
-                  const SizedBox(width: 7),
-                  Text(
-                    _loopbackOnline ? '127.0.0.1 OK' : 'Loopback не проверен',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: _OliveTokens.textPrimary,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.circle,
+                      size: 9,
+                      color: _loopbackOnline
+                          ? const Color(0xFF4ADE80)
+                          : const Color(0xFFD4C07A),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        _loopbackOnline
+                            ? '127.0.0.1 OK'
+                            : 'Loopback не проверен',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: _OliveTokens.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -393,7 +500,11 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(Icons.add_rounded, size: 20, color: _OliveTokens.sageAccent),
+                  icon: const Icon(
+                    Icons.add_rounded,
+                    size: 20,
+                    color: _OliveTokens.sageAccent,
+                  ),
                   onPressed: _loadingSessions ? null : _createSession,
                   tooltip: 'Новая сессия',
                 ),
@@ -402,29 +513,48 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             const SizedBox(height: 8),
             TextField(
               onChanged: (v) => setState(() => _sessionQuery = v),
-              style: const TextStyle(fontSize: 13, color: _OliveTokens.textPrimary),
+              style: const TextStyle(
+                fontSize: 13,
+                color: _OliveTokens.textPrimary,
+              ),
               decoration: InputDecoration(
                 hintText: 'Поиск по делу / названию...',
-                hintStyle: const TextStyle(color: _OliveTokens.textSecondary, fontSize: 12),
-                prefixIcon: const Icon(Icons.search, size: 18, color: _OliveTokens.textSecondary),
+                hintStyle: const TextStyle(
+                  color: _OliveTokens.textSecondary,
+                  fontSize: 12,
+                ),
+                prefixIcon: const Icon(
+                  Icons.search,
+                  size: 18,
+                  color: _OliveTokens.textSecondary,
+                ),
                 filled: true,
                 fillColor: _OliveTokens.surfaceCard,
                 isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 12,
+                ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: const BorderSide(color: _OliveTokens.borderSoft),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: _OliveTokens.borderActive),
+                  borderSide: const BorderSide(
+                    color: _OliveTokens.borderActive,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 12),
             Expanded(
               child: _loadingSessions
-                  ? const Center(child: CircularProgressIndicator(color: _OliveTokens.sageAccent))
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: _OliveTokens.sageAccent,
+                      ),
+                    )
                   : ListView.separated(
                       itemCount: filtered.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -444,76 +574,80 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                                   : _OliveTokens.borderSoft,
                             ),
                           ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: ListTile(
-                              dense: true,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(18),
+                          child: ListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.only(
+                              left: 12,
+                              right: 4,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(18),
+                            ),
+                            onTap: () => _selectSession(s),
+                            title: Text(
+                              s.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _OliveTokens.textPrimary,
+                                fontWeight: FontWeight.w500,
                               ),
-                              onTap: () => _selectSession(s),
-                              title: Text(
-                                s.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: _OliveTokens.textPrimary,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                            ),
+                            subtitle: Text(
+                              '${s.caseId} · ${s.activeRoleCode}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: _OliveTokens.textSecondary,
                               ),
-                              subtitle: Text(
-                                '${s.caseId} · ${s.activeRoleCode}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  color: _OliveTokens.textSecondary,
-                                ),
-                              ),
-                              trailing: SizedBox(
-                                width: 64,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: () => _toggleShareMemory(s),
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(6),
-                                        child: Icon(
-                                          s.shareMemory ? Icons.hub : Icons.hub_outlined,
-                                          size: 16,
-                                          color: s.shareMemory
-                                              ? _OliveTokens.sageAccent
-                                              : _OliveTokens.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                    PopupMenuButton<String>(
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                      color: _OliveTokens.surfaceElevated,
-                                      icon: const Icon(
-                                        Icons.more_vert,
+                            ),
+                            trailing: SizedBox(
+                              width: 64,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  InkWell(
+                                    borderRadius: BorderRadius.circular(10),
+                                    onTap: () => _toggleShareMemory(s),
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(6),
+                                      child: Icon(
+                                        s.shareMemory
+                                            ? Icons.hub
+                                            : Icons.hub_outlined,
                                         size: 16,
-                                        color: _OliveTokens.textSecondary,
+                                        color: s.shareMemory
+                                            ? _OliveTokens.sageAccent
+                                            : _OliveTokens.textSecondary,
                                       ),
-                                      onSelected: (action) {
-                                        if (action == 'delete') {
-                                          _deleteSession(s);
-                                        }
-                                      },
-                                      itemBuilder: (_) => [
-                                        PopupMenuItem(
-                                          value: 'delete',
-                                          enabled: _sessions.length > 1,
-                                          child: const Text('Удалить'),
-                                        ),
-                                      ],
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                  PopupMenuButton<String>(
+                                    padding: EdgeInsets.zero,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 28,
+                                    ),
+                                    color: _OliveTokens.surfaceElevated,
+                                    icon: const Icon(
+                                      Icons.more_vert,
+                                      size: 16,
+                                      color: _OliveTokens.textSecondary,
+                                    ),
+                                    onSelected: (action) {
+                                      if (action == 'delete') {
+                                        _deleteSession(s);
+                                      }
+                                    },
+                                    itemBuilder: (_) => [
+                                      PopupMenuItem(
+                                        value: 'delete',
+                                        enabled: _sessions.length > 1,
+                                        child: const Text('Удалить'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -530,8 +664,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   Widget _buildChatCanvas() {
     final activeId = _activeSessionId;
     final messages = activeId != null
-        ? (_messagesBySession[activeId] ?? const <_ChatItem>[])
-        : const <_ChatItem>[];
+        ? (_messagesBySession[activeId] ?? const <ChatMessage>[])
+        : const <ChatMessage>[];
 
     return Container(
       decoration: BoxDecoration(
@@ -544,7 +678,9 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: _OliveTokens.borderSoft)),
+              border: Border(
+                bottom: BorderSide(color: _OliveTokens.borderSoft),
+              ),
             ),
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -585,9 +721,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               itemCount: messages.length,
               itemBuilder: (context, index) {
                 final m = messages[index];
+                final role = AgentRole.fromCode(m.agentRole);
                 final isUser = m.sender == 'user';
                 return Align(
-                  alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                  alignment: isUser
+                      ? Alignment.centerRight
+                      : Alignment.centerLeft,
                   child: Container(
                     constraints: const BoxConstraints(maxWidth: 740),
                     margin: const EdgeInsets.only(bottom: 14),
@@ -600,29 +739,39 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       border: Border.all(
                         color: isUser
                             ? _OliveTokens.borderActive
-                            : m.role.accent.withValues(alpha: 0.32),
+                            : role.accent.withValues(alpha: 0.32),
                       ),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${m.sender.toUpperCase()} · ${m.role.code}',
+                          '${m.sender.toUpperCase()} · ${role.code} · ${m.status.name}',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             letterSpacing: 0.4,
-                            color: m.role.accent,
+                            color: role.accent,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          m.text,
+                          m.content,
                           style: const TextStyle(
                             color: _OliveTokens.textPrimary,
                             height: 1.45,
                           ),
                         ),
+                        if (m.errorMessage != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            m.errorMessage!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFFE5A93C),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -683,7 +832,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                             fontSize: 14,
                           ),
                           decoration: InputDecoration(
-                            hintText: 'Спросить ${_role.code} или поставить задачу...',
+                            hintText:
+                                'Спросить ${_role.code} или поставить задачу...',
                             hintStyle: const TextStyle(
                               color: _OliveTokens.textSecondary,
                               fontSize: 13,
@@ -694,24 +844,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      FilledButton.icon(
+                      FilledButton(
                         onPressed: _sendPrompt,
                         style: FilledButton.styleFrom(
                           backgroundColor: _OliveTokens.sageAccent,
                           foregroundColor: _OliveTokens.bgCanvas,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
+                          shape: const CircleBorder(),
+                          padding: const EdgeInsets.all(10),
                         ),
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 18),
-                        label: const Text(
-                          'Отправить',
-                          style: TextStyle(fontWeight: FontWeight.w600),
-                        ),
+                        child: const Icon(Icons.arrow_upward_rounded, size: 18),
                       ),
                     ],
                   ),
@@ -751,18 +892,21 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: _OliveTokens.borderSoft),
               ),
-              child: Material(
-                color: Colors.transparent,
-                child: const ListTile(
-                  dense: true,
-                  leading: Icon(Icons.description_outlined, color: _OliveTokens.sageAccent),
-                  title: Text(
-                    'Спецификации / файлы',
-                    style: TextStyle(color: _OliveTokens.textPrimary),
-                  ),
-                  subtitle: Text(
-                    'Статусы: PENDING · INDEXED · FAILED',
-                    style: TextStyle(fontSize: 11, color: _OliveTokens.textSecondary),
+              child: const ListTile(
+                dense: true,
+                leading: Icon(
+                  Icons.description_outlined,
+                  color: _OliveTokens.sageAccent,
+                ),
+                title: Text(
+                  'Спецификации / файлы',
+                  style: TextStyle(color: _OliveTokens.textPrimary),
+                ),
+                subtitle: Text(
+                  'Статусы: PENDING · INDEXED · FAILED',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: _OliveTokens.textSecondary,
                   ),
                 ),
               ),
@@ -781,7 +925,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: _OliveTokens.surfaceCard,
                   borderRadius: BorderRadius.circular(14),
@@ -800,16 +947,4 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       ),
     );
   }
-}
-
-class _ChatItem {
-  const _ChatItem({
-    required this.sender,
-    required this.role,
-    required this.text,
-  });
-
-  final String sender;
-  final AgentRole role;
-  final String text;
 }
