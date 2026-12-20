@@ -10,7 +10,8 @@ class SessionsJsonStore {
 
   static File _defaultFile() {
     final appData = Platform.environment['APPDATA'] ?? Directory.current.path;
-    return File('$appData\\KiberReshala\\sessions.json');
+    // ignore: unnecessary_brace_in_string_interps
+    return File('${appData}\\KiberReshala\\sessions.json');
   }
 
   Future<List<ChatSession>> loadSessions() async {
@@ -30,14 +31,17 @@ class SessionsJsonStore {
     try {
       final decoded = jsonDecode(raw);
       if (decoded is! Map<String, dynamic>) {
-        throw const FormatException('Некорректный формат файла сессий');
+        throw const FormatException('Invalid sessions JSON');
       }
-      final rawSessions = decoded['sessions'] is List<dynamic>
-          ? decoded['sessions'] as List<dynamic>
-          : const <dynamic>[];
+
+      final rawSessions = decoded['sessions'];
+      if (rawSessions is! List) {
+        throw const FormatException('Invalid sessions list');
+      }
+
       final list = rawSessions
-          .whereType<Map<String, dynamic>>()
-          .map(ChatSession.fromJson)
+          .whereType<Map>()
+          .map((item) => ChatSession.fromJson(Map<String, dynamic>.from(item)))
           .toList();
 
       list.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -55,8 +59,9 @@ class SessionsJsonStore {
     final payload = {
       'version': 1,
       'updated_at': DateTime.now().toIso8601String(),
-      'sessions': sessions.map((s) => s.toJson()).toList(),
+      'sessions': sessions.map((session) => session.toJson()).toList(),
     };
+
     final tmpFile = File('${_file.path}.tmp');
     await tmpFile.writeAsString(
       const JsonEncoder.withIndent('  ').convert(payload),
@@ -66,10 +71,8 @@ class SessionsJsonStore {
     try {
       await tmpFile.rename(_file.path);
     } catch (_) {
-      if (await _file.exists()) {
-        await _file.delete();
-      }
-      await tmpFile.rename(_file.path);
+      await tmpFile.copy(_file.path);
+      await tmpFile.delete();
     }
   }
 
@@ -91,8 +94,6 @@ class SessionsJsonStore {
     final backup = File('${_file.path}.corrupt.$stamp.bak');
     try {
       await _file.copy(backup.path);
-    } catch (_) {
-      // Игнорируем ошибку бэкапа, чтобы не блокировать старт.
-    }
+    } catch (_) {}
   }
 }

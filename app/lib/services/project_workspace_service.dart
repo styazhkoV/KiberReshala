@@ -10,7 +10,7 @@ class ProjectWorkspaceSecurityException implements Exception {
 
 class ProjectWorkspaceService {
   ProjectWorkspaceService({String? rootPath})
-      : _rootDir = Directory(rootPath ?? r'C:\Projects\KiberReshala');
+      : _rootDir = Directory(rootPath ?? r'C:\src\projects\KiberReshala');
 
   final Directory _rootDir;
 

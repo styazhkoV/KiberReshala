@@ -12,8 +12,8 @@ class ChatSession {
   final String id;
   final String title;
   final String caseId;
-  final String stage; // BUSINESS_REQUIREMENTS | TECHNICAL_SPEC | ARCHITECTURE
-  final String activeRoleCode; // BA | SA | ARCHITECT | CODER
+  final String stage;
+  final String activeRoleCode;
   final bool shareMemory;
   final DateTime updatedAt;
 

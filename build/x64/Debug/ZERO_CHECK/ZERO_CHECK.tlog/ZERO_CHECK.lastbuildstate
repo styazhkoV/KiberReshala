@@ -1,2 +1,2 @@
-PlatformToolSet=v145:VCToolArchitecture=Native64Bit:VCToolsVersion=14.52.37025:VCServicingVersionCrtHeaders=14.52.37029:VCServicingVersionCompilers=14.52.37029:TargetPlatformVersion=10.0.26100.0:
-Debug|x64|C:\Projects\KiberReshala\build\|
+PlatformToolSet=v143:VCToolArchitecture=Native64Bit:VCToolsVersion=14.44.35207:TargetPlatformVersion=10.0.26100.0:
+Debug|x64|C:\src\projects\KiberReshala\build\|

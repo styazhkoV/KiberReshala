@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'features/workspace/workspace_screen.dart';
+import 'services/windows_telemetry_service.dart';
 
 void main() {
   runApp(const KiberReshalaApp());
 }
 
 class KiberReshalaApp extends StatelessWidget {
-  const KiberReshalaApp({super.key});
+  const KiberReshalaApp({super.key, this.telemetryService});
+
+  final WindowsTelemetryService? telemetryService;
 
   @override
   Widget build(BuildContext context) {

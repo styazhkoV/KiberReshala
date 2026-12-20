@@ -10,7 +10,8 @@ class MessagesJsonStore {
 
   static File _defaultFile() {
     final appData = Platform.environment['APPDATA'] ?? Directory.current.path;
-    return File('$appData\\KiberReshala\\messages.json');
+    // ignore: unnecessary_brace_in_string_interps
+    return File('${appData}\\KiberReshala\\messages.json');
   }
 
   Future<Map<String, List<ChatMessage>>> loadAllBySession() async {
@@ -24,33 +25,48 @@ class MessagesJsonStore {
     }
 
     try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final rawMap = decoded['messages_by_session'] is Map<String, dynamic>
-          ? decoded['messages_by_session'] as Map<String, dynamic>
-          : const <String, dynamic>{};
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        return <String, List<ChatMessage>>{};
+      }
+
+      final rawMessages = decoded['messages_by_session'];
+      if (rawMessages is! Map) {
+        return <String, List<ChatMessage>>{};
+      }
 
       final result = <String, List<ChatMessage>>{};
-      for (final entry in rawMap.entries) {
-        final rawItems = entry.value is List<dynamic>
-            ? entry.value as List<dynamic>
-            : const <dynamic>[];
+      var changed = false;
+      for (final entry in rawMessages.entries) {
+        if (entry.key is! String || entry.value is! List) {
+          continue;
+        }
+
         final items =
-            rawItems
-                .whereType<Map<String, dynamic>>()
-                .map(ChatMessage.fromJson)
+            (entry.value as List)
+                .whereType<Map>()
                 .map(
-                  (m) => m.status == MessageStatus.streaming
-                      ? m.copyWith(
-                          status: MessageStatus.cancelled,
-                          errorMessage:
-                              m.errorMessage ??
-                              'Генерация прервана при перезапуске',
-                        )
-                      : m,
+                  (item) =>
+                      ChatMessage.fromJson(Map<String, dynamic>.from(item)),
                 )
+                .map((message) {
+                  if (message.status == MessageStatus.streaming) {
+                    changed = true;
+                    return message.copyWith(
+                      status: MessageStatus.cancelled,
+                      errorMessage:
+                          message.errorMessage ??
+                          'Генерация прервана при перезапуске',
+                    );
+                  }
+                  return message;
+                })
                 .toList()
               ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
-        result[entry.key] = items;
+        result[entry.key as String] = items;
+      }
+      if (changed) {
+        await saveAllBySession(result);
       }
       return result;
     } catch (_) {
@@ -86,7 +102,7 @@ class MessagesJsonStore {
     await _file.parent.create(recursive: true);
     final serializedMap = <String, dynamic>{
       for (final entry in bySession.entries)
-        entry.key: entry.value.map((m) => m.toJson()).toList(),
+        entry.key: entry.value.map((message) => message.toJson()).toList(),
     };
     final payload = {
       'version': 1,
@@ -103,10 +119,8 @@ class MessagesJsonStore {
     try {
       await tmpFile.rename(_file.path);
     } catch (_) {
-      if (await _file.exists()) {
-        await _file.delete();
-      }
-      await tmpFile.rename(_file.path);
+      await tmpFile.copy(_file.path);
+      await tmpFile.delete();
     }
   }
 }

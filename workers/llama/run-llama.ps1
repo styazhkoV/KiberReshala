@@ -4,13 +4,13 @@ param(
   [string]$HostAddr  = "127.0.0.1",
   [int]$Port         = 18080,
   [int]$Ctx          = 4096,
-  [string]$LogPath   = "C:\Projects\KiberReshala\workers\llama\run-llama.log"
+  [string]$LogPath   = "C:\src\projects\KiberReshala\workers\llama\run-llama.log"
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$RootDir   = "C:\Projects\KiberReshala\workers\llama"
+$RootDir   = "C:\src\projects\KiberReshala\workers\llama"
 $CudaExe   = Join-Path $RootDir "cuda\llama-server.exe"
 $VulkanExe = Join-Path $RootDir "vulkan\llama-server.exe"
 $CpuExe    = Join-Path $RootDir "cpu\llama-server.exe"

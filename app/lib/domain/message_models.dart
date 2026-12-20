@@ -25,8 +25,8 @@ class ChatMessage {
   const ChatMessage({
     required this.id,
     required this.sessionId,
-    required this.sender, // 'user' | 'assistant' | 'system'
-    required this.agentRole, // 'BA' | 'SA' | 'ARCHITECT' | 'CODER'
+    required this.sender,
+    required this.agentRole,
     required this.content,
     required this.status,
     required this.createdAt,
@@ -102,8 +102,12 @@ class ChatMessage {
     errorMessage: json['error_message'] is String
         ? json['error_message'] as String
         : null,
-    promptTokens: (json['prompt_tokens'] as num?)?.toInt() ?? 0,
-    completionTokens: (json['completion_tokens'] as num?)?.toInt() ?? 0,
+    promptTokens: json['prompt_tokens'] is num
+        ? (json['prompt_tokens'] as num).toInt()
+        : 0,
+    completionTokens: json['completion_tokens'] is num
+        ? (json['completion_tokens'] as num).toInt()
+        : 0,
     createdAt:
         DateTime.tryParse(
           json['created_at'] is String ? json['created_at'] as String : '',
