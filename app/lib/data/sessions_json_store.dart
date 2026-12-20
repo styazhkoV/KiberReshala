@@ -28,9 +28,15 @@ class SessionsJsonStore {
     }
 
     try {
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final list = (decoded['sessions'] as List<dynamic>? ?? const [])
-          .whereType>()
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException('Некорректный формат файла сессий');
+      }
+      final rawSessions = decoded['sessions'] is List<dynamic>
+          ? decoded['sessions'] as List<dynamic>
+          : const <dynamic>[];
+      final list = rawSessions
+          .whereType<Map<String, dynamic>>()
           .map(ChatSession.fromJson)
           .toList();
 
@@ -57,10 +63,14 @@ class SessionsJsonStore {
       encoding: utf8,
       flush: true,
     );
-    if (await _file.exists()) {
-      await _file.delete();
+    try {
+      await tmpFile.rename(_file.path);
+    } catch (_) {
+      if (await _file.exists()) {
+        await _file.delete();
+      }
+      await tmpFile.rename(_file.path);
     }
-    await tmpFile.rename(_file.path);
   }
 
   List<ChatSession> _defaultSessions() => [
