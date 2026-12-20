@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -11,7 +10,6 @@ import '../../domain/message_models.dart';
 import '../../domain/session_models.dart';
 import '../../services/artifacts_context_service.dart';
 import '../../services/llm_client.dart';
-import 'artifacts_panel.dart';
 
 class _OliveTokens {
   static const bg = Color(0xFF0A0F0C);
@@ -50,7 +48,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _messagesScroll = ScrollController();
 
-  LlmClient _llmClient = LlmClient(
+  final LlmClient _llmClient = LlmClient(
     config: const LlmClientConfig(
       baseUrl: 'http://127.0.0.1:11434',
       model: 'qwen3.5:4b',
@@ -64,8 +62,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   List<ChatMessage> _messages = [];
   List<ArtifactRecord> _artifacts = [];
 
-  _RightInspectorTab _rightTab = _RightInspectorTab.artifacts;
-  String _selectedModel = 'qwen3.5:4b';
+  final _RightInspectorTab _rightTab = _RightInspectorTab.artifacts;
+  final String _selectedModel = 'qwen3.5:4b';
   bool _llmHealthy = false;
   bool _loading = true;
   bool _isStreaming = false;
