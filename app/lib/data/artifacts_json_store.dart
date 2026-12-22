@@ -14,10 +14,10 @@ class ArtifactsJsonStore implements ArtifactsRepository {
   }
 
   Future<List<ArtifactRecord>> _loadAll() async {
-    if (!await _file.exists()) return const <ArtifactRecord>[];
+    if (!await _file.exists()) return <ArtifactRecord>[];
 
     final raw = await _file.readAsString(encoding: utf8);
-    if (raw.trim().isEmpty) return const <ArtifactRecord>[];
+    if (raw.trim().isEmpty) return <ArtifactRecord>[];
 
     try {
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
@@ -29,7 +29,7 @@ class ArtifactsJsonStore implements ArtifactsRepository {
       return list;
     } catch (_) {
       await _backupCorruptFile();
-      return const <ArtifactRecord>[];
+      return <ArtifactRecord>[];
     }
   }
 
@@ -79,7 +79,7 @@ class ArtifactsJsonStore implements ArtifactsRepository {
 
   @override
   Future<void> upsert(ArtifactRecord record) async {
-    final all = await _loadAll();
+    final all = List<ArtifactRecord>.from(await _loadAll());
     final idx = all.indexWhere((e) => e.id == record.id);
     if (idx >= 0) {
       all[idx] = record;
@@ -91,7 +91,7 @@ class ArtifactsJsonStore implements ArtifactsRepository {
 
   @override
   Future<void> delete(String id) async {
-    final all = await _loadAll();
+    final all = List<ArtifactRecord>.from(await _loadAll());
     all.removeWhere((e) => e.id == id);
     await _saveAll(all);
   }

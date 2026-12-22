@@ -4,6 +4,22 @@ import 'dart:io';
 
 enum LlmBackendMode { ollama, openAiCompatible }
 
+const kCoderModel = 'qwen2.5-coder:3b';
+const kBusinessModel = 'qwen3:4b';
+const kSqlModel = 'flash-sqlite-4b';
+const kComplexCoderModel = 'qwen2.5-coder:7b';
+const kRagModel = 'granite4:1b';
+
+String? extractLastSqlBlock(String text) {
+  final matches = RegExp(
+    r'```sql\s*\n([\s\S]*?)\n```',
+    caseSensitive: false,
+  ).allMatches(text);
+  if (matches.isEmpty) return null;
+  final sql = matches.last.group(1)?.trim();
+  return sql == null || sql.isEmpty ? null : sql;
+}
+
 class LlmMessage {
   const LlmMessage({required this.role, required this.content});
 
@@ -22,6 +38,7 @@ class LlmClientConfig {
     this.requestTimeout = const Duration(seconds: 120),
     this.temperature = 0.2,
     this.numCtx = 4096,
+    this.enableThinking,
   });
 
   final String baseUrl;
@@ -31,6 +48,7 @@ class LlmClientConfig {
   final Duration requestTimeout;
   final double temperature;
   final int numCtx;
+  final bool? enableThinking;
 
   LlmClientConfig copyWith({
     String? baseUrl,
@@ -40,6 +58,7 @@ class LlmClientConfig {
     Duration? requestTimeout,
     double? temperature,
     int? numCtx,
+    bool? enableThinking,
   }) {
     return LlmClientConfig(
       baseUrl: baseUrl ?? this.baseUrl,
@@ -49,6 +68,7 @@ class LlmClientConfig {
       requestTimeout: requestTimeout ?? this.requestTimeout,
       temperature: temperature ?? this.temperature,
       numCtx: numCtx ?? this.numCtx,
+      enableThinking: enableThinking ?? this.enableThinking,
     );
   }
 }
@@ -173,7 +193,10 @@ class LlmClient {
             'options': {
               'temperature': config.temperature,
               'num_ctx': config.numCtx,
+              if (config.enableThinking != null)
+                'enable_thinking': config.enableThinking,
             },
+            if (config.enableThinking != null) 'think': config.enableThinking,
           }
         : <String, dynamic>{
             'model': modelName,

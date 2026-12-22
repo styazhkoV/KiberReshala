@@ -2,6 +2,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/artifact_models.dart';
 
+const kSupportedDocumentExtensions = <String>[
+  'doc',
+  'docx',
+  'pdf',
+  'json',
+  'db',
+  'sqlite',
+  'sqlite3',
+  'sql',
+  'wsdl',
+];
+
+bool isSupportedArtifactPath(String path) {
+  final normalized = path.trim().toLowerCase();
+  final dotIndex = normalized.lastIndexOf('.');
+  if (dotIndex < 0) return false;
+  final extension = normalized.substring(dotIndex + 1);
+  return kSupportedDocumentExtensions.contains(extension);
+}
+
 class ArtifactsPanel extends StatelessWidget {
   const ArtifactsPanel({
     super.key,

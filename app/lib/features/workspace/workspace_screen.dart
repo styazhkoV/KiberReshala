@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:core';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/artifacts_json_store.dart';
@@ -12,6 +14,9 @@ import '../../domain/session_models.dart';
 import '../../services/artifacts_context_service.dart';
 import '../../services/llm_client.dart';
 import '../../services/rag_chunker_service.dart';
+import '../../services/execution_log_service.dart';
+import 'coder_workspace_panel.dart';
+import '../../services/windows_telemetry_service.dart';
 import 'artifacts_panel.dart';
 import 'telemetry_panel.dart';
 
@@ -28,7 +33,9 @@ class _OliveTokens {
 enum _RightInspectorTab { telemetry, artifacts }
 
 class WorkspaceScreen extends StatefulWidget {
-  const WorkspaceScreen({super.key});
+  const WorkspaceScreen({super.key, this.telemetryService});
+
+  final WindowsTelemetryService? telemetryService;
 
   @override
   State<WorkspaceScreen> createState() => _WorkspaceScreenState();
@@ -48,6 +55,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   late final ArtifactsContextService _artifactsService =
       ArtifactsContextService(_artifactsStore);
   final RagChunkerService _ragChunker = const RagChunkerService();
+  final ExecutionLogService _executionLogService = ExecutionLogService();
 
   final TextEditingController _inputController = TextEditingController();
   final TextEditingController _searchController = TextEditingController();
@@ -56,7 +64,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   LlmClient _llmClient = LlmClient(
     config: const LlmClientConfig(
       baseUrl: 'http://127.0.0.1:11434',
-      model: 'qwen2.5-coder:7b',
+      model: kCoderModel,
       mode: LlmBackendMode.ollama,
     ),
   );
@@ -65,12 +73,15 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   List<ChatSession> _sessions = [];
   String? _activeSessionId;
   List<ChatMessage> _messages = [];
+  String? _coderFileContext;
+  String? _coderSuggestedCode;
+  String? _coderSuggestedSql;
   List<ArtifactRecord> _artifacts = [];
   final Map<String, List<RagChunk>> _ragChunksByArtifact = {};
   final List<Map<String, dynamic>> _caseTurnJournalBuffer = [];
 
   _RightInspectorTab _rightTab = _RightInspectorTab.telemetry;
-  String _selectedModel = 'qwen2.5-coder:7b';
+  String _selectedModel = kCoderModel;
   bool _llmHealthy = false;
   bool _loading = true;
   bool _isStreaming = false;
@@ -85,6 +96,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
   @override
   void dispose() {
     _activeCancelToken?.cancel();
+    unawaited(_executionLogService.dispose());
     _inputController.dispose();
     _searchController.dispose();
     _messagesScroll.dispose();
@@ -180,6 +192,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _selectSession(ChatSession session) async {
     _activeCancelToken?.cancel();
+    _executionLogService.info(
+      ExecutionLogSource.ui,
+      'Переключение сессии: ${session.title} (${session.id})',
+    );
     final messages = await _loadSessionMessages(session.id);
     final artifacts = await _artifactsStore.listForSession(session.id);
     _rebuildChunksForArtifacts(artifacts);
@@ -206,6 +222,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
     final next = [created, ..._sessions];
     await _sessionsStore.saveSessions(next);
+    _executionLogService.info(
+      ExecutionLogSource.ui,
+      'Создана сессия: ${created.title} (${created.id})',
+    );
 
     if (!mounted) return;
     setState(() {
@@ -232,6 +252,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
   Future<void> _deleteSession(ChatSession session) async {
     if (_sessions.length <= 1) return;
+    _executionLogService.info(
+      ExecutionLogSource.ui,
+      'Удалена сессия: ${session.title} (${session.id})',
+    );
     final next = _sessions.where((s) => s.id != session.id).toList();
     await _sessionsStore.saveSessions(next);
     await _messagesStore.deleteSession(session.id);
@@ -261,23 +285,62 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         .map((s) => s.id == session.id ? updated : s)
         .toList();
     await _sessionsStore.saveSessions(next);
+    _executionLogService.info(ExecutionLogSource.ui, 'Выбрана роль: $roleCode');
     if (!mounted) return;
     setState(() => _sessions = next);
   }
 
   void _cancelGeneration() {
+    _executionLogService.warn(ExecutionLogSource.llm, 'Отмена запроса к LLM');
     _activeCancelToken?.cancel();
   }
 
-  Future<void> _sendPrompt() async {
+  Future<void> _sendPrompt({
+    String? promptOverride,
+    String? contextOverride,
+  }) async {
     final session = _activeSession;
-    final prompt = _inputController.text.trim();
+    final prompt = (promptOverride ?? _inputController.text).trim();
     if (session == null || prompt.isEmpty || _isStreaming) return;
+    if (contextOverride != null && contextOverride.trim().isNotEmpty) {
+      _coderFileContext = contextOverride;
+    }
 
     if (!_llmHealthy) {
       final healthy = await _llmClient.checkHealth();
+      _executionLogService.info(
+        ExecutionLogSource.llm,
+        healthy ? 'LLM-сервис доступен' : 'LLM-сервис недоступен',
+      );
       if (!mounted) return;
       setState(() => _llmHealthy = healthy);
+    }
+
+    var effectiveModel = _selectedModel;
+    if (session.activeRoleCode == 'CODER') {
+      final coderContext = _coderFileContext ?? '';
+      final promptLower = prompt.toLowerCase();
+      final looksLikeSql =
+          coderContext.toLowerCase().contains('.sql') ||
+          promptLower.contains('select ') ||
+          promptLower.contains('insert ') ||
+          promptLower.contains('update ') ||
+          promptLower.contains('delete ') ||
+          promptLower.contains('ddl') ||
+          promptLower.contains('sqlite') ||
+          promptLower.contains('create table');
+      if (looksLikeSql) {
+        effectiveModel = kSqlModel;
+      }
+    }
+    if (effectiveModel != _selectedModel) {
+      _selectedModel = effectiveModel;
+      _llmClient = LlmClient(
+        config: _llmClient.config.copyWith(
+          model: effectiveModel,
+          enableThinking: effectiveModel == kSqlModel ? false : null,
+        ),
+      );
     }
 
     _inputController.clear();
@@ -301,7 +364,7 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
       content: '',
       status: MessageStatus.streaming,
       createdAt: now.add(const Duration(milliseconds: 1)),
-      modelName: _selectedModel,
+      modelName: effectiveModel,
     );
 
     _recordCaseTurn(session, userMsg);
@@ -312,6 +375,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
 
     final cancelToken = LlmCancelToken();
     _activeCancelToken = cancelToken;
+    _executionLogService.info(
+      ExecutionLogSource.llm,
+      'Запрос к $_selectedModel начат',
+    );
 
     if (!mounted) return;
     setState(() {
@@ -339,6 +406,17 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         content:
             'Ты агент KiberРешала в роли ${session.activeRoleCode} (стадия ${session.stage}, дело ${session.caseId}). Отвечай кратко и по делу.',
       ),
+      if (session.activeRoleCode == 'CODER' &&
+          _coderFileContext?.isNotEmpty == true)
+        LlmMessage(
+          role: 'system',
+          content: 'Контекст открытого файла CODER-режима:\n$_coderFileContext',
+        ),
+      if (effectiveModel == kSqlModel)
+        const LlmMessage(
+          role: 'system',
+          content: 'SQLite Text-to-SQL: работай только в режиме чтения. Используй только таблицы и колонки из предоставленной схемы и активных INDEXED-артефактов. Запрещены INSERT, UPDATE, DELETE, DDL и любые изменения данных. Дай максимум 1-3 строки допущений. Итоговый запрос помести в последний блок ```sql ... ```.',
+        ),
       if (artifactsContext.isNotEmpty)
         LlmMessage(role: 'system', content: artifactsContext),
       ...nextMessages
@@ -354,10 +432,12 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           ),
       LlmMessage(role: 'user', content: prompt),
     ];
+    _coderFileContext = null;
 
     final buffer = StringBuffer();
     var finalStatus = MessageStatus.completed;
     String? errorMessage;
+    var finalAssistant = assistantDraft;
 
     try {
       await for (final chunk in _llmClient.streamChat(
@@ -385,9 +465,26 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
           ? MessageStatus.cancelled
           : MessageStatus.error;
       errorMessage = e.message;
+      if (e.isCancelled) {
+        _executionLogService.warn(
+          ExecutionLogSource.llm,
+          'Запрос к $_selectedModel отменён',
+        );
+      } else {
+        _executionLogService.error(
+          ExecutionLogSource.llm,
+          e.statusCode == null
+              ? e.message
+              : 'HTTP ${e.statusCode}: ${e.message}',
+        );
+      }
     } catch (e) {
       finalStatus = MessageStatus.error;
       errorMessage = '$e';
+      _executionLogService.error(
+        ExecutionLogSource.llm,
+        'Ошибка запроса к $_selectedModel: $e',
+      );
     } finally {
       if (identical(_activeCancelToken, cancelToken)) {
         _activeCancelToken = null;
@@ -400,8 +497,19 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             finalStatus == MessageStatus.cancelled
         ? ''
         : streamedContent;
+    if (finalStatus == MessageStatus.completed) {
+      _executionLogService.info(
+        ExecutionLogSource.llm,
+        'Ответ $_selectedModel получен (${streamedContent.length} символов)',
+      );
+      final fence = RegExp(r'```(?:\w+)?\s*\n([\s\S]*?)\n```');
+      final matches = fence.allMatches(streamedContent).toList(growable: false);
+      _coderSuggestedCode = matches.isEmpty
+          ? null
+          : matches.last.group(1)?.trim();
+      _coderSuggestedSql = extractLastSqlBlock(streamedContent);
+    }
 
-    late ChatMessage finalAssistant;
     nextMessages = _messages.map((m) {
       if (m.id != assistantId) return m;
       finalAssistant = m.copyWith(
@@ -426,23 +534,68 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     final session = _activeSession;
     if (session == null) return;
 
-    final action = await showDialog<String>(
-    await pickArtifactFilesByManualPath(session);
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kSupportedDocumentExtensions,
+      allowMultiple: true,
+    );
+    if (result == null || result.files.isEmpty) return;
+
+    final selectedPaths = result.files
+        .map((file) => file.path)
+        .whereType<String>()
+        .where(isSupportedArtifactPath)
+        .toList();
+    if (selectedPaths.isEmpty) return;
+
+    await _ingestArtifactPaths(session.id, selectedPaths);
+  }
 
   Future<void> pickArtifactFilesByManualPath(ChatSession session) async {
     final controller = TextEditingController();
-    final path = await showDialog<String>(
+    final result = await showDialog<List<String>>(
       context: context,
+      barrierColor: const Color(0xE6050806),
       builder: (ctx) => AlertDialog(
+        backgroundColor: _OliveTokens.surface,
+        surfaceTintColor: _OliveTokens.surface,
         title: const Text('Файлоприёмник артефактов (RAG)'),
         content: SizedBox(
           width: 460,
-          child: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              labelText: 'Путь к документу',
-              hintText: 'Форматы: .txt, .md, .markdown, .json, .yaml, .yml, .xml, .csv, .sql, .dart, .rs, .py, .js, .ts, .ps1, .log',
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FilledButton.icon(
+                onPressed: () async {
+                  final pickerResult = await FilePicker.platform.pickFiles(
+                    type: FileType.custom,
+                    allowedExtensions: kSupportedDocumentExtensions,
+                    allowMultiple: true,
+                  );
+                  if (pickerResult == null || pickerResult.files.isEmpty) {
+                    return;
+                  }
+                  final paths = pickerResult.files
+                      .map((file) => file.path)
+                      .whereType<String>()
+                      .where(isSupportedArtifactPath)
+                      .toList();
+                  if (paths.isEmpty) return;
+                  if (!ctx.mounted) return;
+                  Navigator.pop(ctx, paths);
+                },
+                icon: const Icon(Icons.folder_open),
+                label: const Text('Выбрать в Проводнике…'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                decoration: const InputDecoration(
+                  labelText: 'Путь к документу',
+                  hintText: 'Форматы: .doc, .docx, .pdf, .json, .db, .sqlite, .sqlite3, .sql, .wsdl',
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -451,7 +604,13 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             child: const Text('Отмена'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            onPressed: () {
+              final path = controller.text.trim();
+              Navigator.pop(
+                ctx,
+                path.isEmpty ? const <String>[] : <String>[path],
+              );
+            },
             child: const Text('Загрузить и нарезать'),
           ),
         ],
@@ -459,19 +618,59 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     );
     controller.dispose();
 
-    if (path == null || path.isEmpty) return;
+    if (result == null || result.isEmpty) return;
 
+    await _ingestArtifactPaths(
+      session.id,
+      result.where(isSupportedArtifactPath).toList(),
+    );
+  }
+
+  Future<void> _ingestArtifactPaths(
+    String sessionId,
+    List<String> paths,
+  ) async {
     setState(() => _artifactsBusy = true);
+    _executionLogService.info(
+      ExecutionLogSource.rag,
+      'Импорт файлов: ${paths.length}',
+    );
     try {
-      final ingested = await _artifactsService.ingestFile(
-        sessionId: session.id,
-        file: File(path),
-      );
-      if (ingested.status == ArtifactStatus.indexed &&
-          ingested.extractedText.isNotEmpty) {
-        _ragChunksByArtifact[ingested.id] = _ragChunker.chunkArtifact(ingested);
+      for (final path in paths) {
+        try {
+          _executionLogService.info(
+            ExecutionLogSource.rag,
+            'Загрузка артефакта: ${path.split(RegExp(r"[/\\]")).last}',
+          );
+          final ingested = await _artifactsService.ingestFile(
+            sessionId: sessionId,
+            file: File(path),
+          );
+          if (ingested.status == ArtifactStatus.indexed &&
+              ingested.extractedText.isNotEmpty) {
+            _ragChunksByArtifact[ingested.id] = _ragChunker.chunkArtifact(
+              ingested,
+            );
+            _executionLogService.info(
+              ExecutionLogSource.rag,
+              'Артефакт индексирован: ${ingested.fileName}',
+            );
+          } else if (ingested.errorMessage != null &&
+              ingested.errorMessage!.isNotEmpty) {
+            _executionLogService.warn(
+              ExecutionLogSource.rag,
+              'Артефакт не индексирован: ${ingested.fileName}. ${ingested.errorMessage}',
+            );
+          }
+        } catch (error) {
+          _executionLogService.error(
+            ExecutionLogSource.rag,
+            'Ошибка импорта $path: $error',
+          );
+          continue;
+        }
       }
-      final updated = await _artifactsStore.listForSession(session.id);
+      final updated = await _artifactsStore.listForSession(sessionId);
       if (!mounted) return;
       setState(() => _artifacts = updated);
     } finally {
@@ -484,6 +683,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
     if (session == null) return;
 
     setState(() => _artifactsBusy = true);
+    _executionLogService.info(
+      ExecutionLogSource.rag,
+      'Импорт текста в RAG: $title',
+    );
     try {
       final ingested = await _artifactsService.ingestPastedText(
         sessionId: session.id,
@@ -491,6 +694,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
         text: text,
       );
       _ragChunksByArtifact[ingested.id] = _ragChunker.chunkArtifact(ingested);
+      _executionLogService.info(
+        ExecutionLogSource.rag,
+        'Текст нарезан для RAG: $title',
+      );
       final updated = await _artifactsStore.listForSession(session.id);
       if (!mounted) return;
       setState(() => _artifacts = updated);
@@ -556,7 +763,41 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                 children: [
                   SizedBox(width: 250, child: buildSessionsRail()),
                   const SizedBox(width: 12),
-                  Expanded(child: buildChatCanvas(active)),
+                  Expanded(
+                    child: active?.activeRoleCode == 'CODER'
+                        ? CoderWorkspacePanel(
+                            logService: _executionLogService,
+                            messages: _messages,
+                            suggestedCode: _coderSuggestedCode,
+                            suggestedSql: _coderSuggestedSql,
+                            caseId: active?.caseId ?? '—',
+                            sessionId: active?.id ?? '—',
+                            onFileContextChanged: (fileContext) {
+                              _coderFileContext = fileContext;
+                              if (fileContext?.toLowerCase().contains('.sql') ==
+                                  true) {
+                                setState(() => _selectedModel = kSqlModel);
+                                _llmClient = LlmClient(
+                                  config: _llmClient.config.copyWith(
+                                    model: kSqlModel,
+                                    enableThinking: false,
+                                  ),
+                                );
+                                _executionLogService.info(
+                                  ExecutionLogSource.llm,
+                                  'Автовыбор модели: flash-sqlite-4b',
+                                );
+                              }
+                            },
+                            onSendPrompt: (prompt, fileContext) async {
+                              await _sendPrompt(
+                                promptOverride: prompt,
+                                contextOverride: fileContext,
+                              );
+                            },
+                          )
+                        : buildChatCanvas(active),
+                  ),
                   const SizedBox(width: 12),
                   SizedBox(width: 310, child: buildRightInspector(active)),
                 ],
@@ -597,17 +838,35 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
             underline: const SizedBox.shrink(),
             items: const [
               DropdownMenuItem(
-                value: 'qwen2.5-coder:7b',
-                child: Text('qwen2.5-coder:7b'),
+                value: kCoderModel,
+                child: Text('Qwen2.5-Coder-3B · Dart/Flutter'),
               ),
-              DropdownMenuItem(value: 'qwen3.5:4b', child: Text('qwen3.5:4b')),
+              DropdownMenuItem(
+                value: kBusinessModel,
+                child: Text('Qwen3-4B · BA/SA'),
+              ),
+              DropdownMenuItem(
+                value: kSqlModel,
+                child: Text('flash-sqlite-4b · SQLite'),
+              ),
+              DropdownMenuItem(
+                value: kComplexCoderModel,
+                child: Text('Qwen2.5-Coder-7B · сложное программирование'),
+              ),
+              DropdownMenuItem(
+                value: kRagModel,
+                child: Text('Granite 4.0 1B · документы/RAG'),
+              ),
             ],
             onChanged: (v) {
               if (v == null) return;
               setState(() {
                 _selectedModel = v;
                 _llmClient = LlmClient(
-                  config: _llmClient.config.copyWith(model: v),
+                  config: _llmClient.config.copyWith(
+                    model: v,
+                    enableThinking: v == kSqlModel ? false : null,
+                  ),
                 );
               });
             },
@@ -720,8 +979,10 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                       ? _OliveTokens.surfaceElevated
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(12),
+                  clipBehavior: Clip.antiAlias,
                   child: ListTile(
                     dense: true,
+                    tileColor: Colors.transparent,
                     contentPadding: const EdgeInsets.only(left: 12, right: 4),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -812,54 +1073,80 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: _OliveTokens.border),
                 ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.psychology_alt,
-                      size: 18,
-                      color: _OliveTokens.sageAccent,
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Навыки:',
-                      style: TextStyle(
-                        color: _OliveTokens.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        key: const Key('skills_role_dropdown'),
-                        value:
-                            _roles.any((r) => r.code == active.activeRoleCode)
-                            ? active.activeRoleCode
-                            : 'BA',
-                        isDense: true,
-                        dropdownColor: _OliveTokens.surfaceElevated,
-                        icon: const Icon(
-                          Icons.keyboard_arrow_down,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final dropdownWidth = (constraints.maxWidth - 78)
+                        .clamp(96.0, 176.0)
+                        .toDouble();
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.psychology_alt,
                           size: 18,
-                          color: _OliveTokens.textSecondary,
+                          color: _OliveTokens.sageAccent,
                         ),
-                        style: const TextStyle(color: _OliveTokens.textPrimary),
-                        items: _roles
-                            .map(
-                              (r) => DropdownMenuItem(
-                                value: r.code,
-                                child: Text(r.label),
+                        const SizedBox(width: 8),
+                        const Flexible(
+                          flex: 1,
+                          child: Text(
+                            'Навыки:',
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _OliveTokens.textSecondary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        SizedBox(
+                          width: dropdownWidth,
+                          child: DropdownButtonHideUnderline(
+                            child: DropdownButton<String>(
+                              key: const Key('skills_role_dropdown'),
+                              value:
+                                  _roles.any(
+                                    (r) => r.code == active.activeRoleCode,
+                                  )
+                                  ? active.activeRoleCode
+                                  : 'BA',
+                              isDense: true,
+                              isExpanded: true,
+                              dropdownColor: _OliveTokens.surfaceElevated,
+                              icon: const Icon(
+                                Icons.keyboard_arrow_down,
+                                size: 18,
+                                color: _OliveTokens.textSecondary,
                               ),
-                            )
-                            .toList(),
-                        onChanged: (roleCode) {
-                          if (roleCode != null) {
-                            _selectRole(roleCode);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+                              style: const TextStyle(
+                                color: _OliveTokens.textPrimary,
+                              ),
+                              items: _roles
+                                  .map(
+                                    (r) => DropdownMenuItem(
+                                      value: r.code,
+                                      child: Text(
+                                        r.label,
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (roleCode) {
+                                if (roleCode != null) {
+                                  _selectRole(roleCode);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -1019,6 +1306,8 @@ class _WorkspaceScreenState extends State<WorkspaceScreen> {
                     stage: active?.stage ?? '—',
                     shareMemory: active?.shareMemory ?? false,
                     llmHealthy: _llmHealthy,
+                    service: widget.telemetryService,
+                    logService: _executionLogService,
                   )
                 : ArtifactsPanel(
                     items: _artifacts,
